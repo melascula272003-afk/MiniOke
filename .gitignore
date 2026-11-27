@@ -8,6 +8,8 @@ build/
 coverage/
 android/.gradle/
 android/local.properties
+android/key.properties
+android/keystore/*.keystore
 ios/Flutter/.last_build_id
 ios/Pods/
 macos/Pods/

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Include shared preferences (user session, favorites) -->
+    <include domain="sharedpref" path="." />
+    <!-- Include databases (Supabase cache, offline data) -->
+    <include domain="database" path="." />
+    <!-- Include files (for explicit exclude to work) -->
+    <include domain="file" path="." />
+    <!-- Exclude cache and temporary files -->
+    <exclude domain="file" path="cache/" />
+    <exclude domain="file" path="code_cache/" />
+    <exclude domain="file" path="no_backup/" />
+</full-backup-content>
