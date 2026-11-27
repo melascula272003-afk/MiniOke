@@ -1,0 +1,19 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="crescendoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#20B2AA"/>
+      <stop offset="100%" style="stop-color:#158A80"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <circle cx="64" cy="64" r="58" fill="url(#crescendoGrad)" filter="url(#glow)"/>
+  <circle cx="64" cy="64" r="58" fill="none" stroke="#0D5C56" stroke-width="2"/>
+  <path d="M30 90 Q45 50 64 30 Q83 50 98 90" fill="none" stroke="#FFFFFF" stroke-width="4" filter="url(#glow)"/>
+  <text x="64" y="100" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle">CRESCENDO</text>
+</svg>
