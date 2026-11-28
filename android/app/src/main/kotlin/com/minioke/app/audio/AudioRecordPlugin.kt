@@ -3,7 +3,6 @@ package com.minioke.app.audio
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Log
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
@@ -38,6 +37,8 @@ class AudioRecordPlugin private constructor(
     private var recordingService: AudioRecordingService? = null
     private var serviceConnection: android.content.ServiceConnection? = null
     private var isBound = false
+    private var isBinding = false
+    private var pendingStartResult: MethodChannel.Result? = null
 
     private fun setupChannels() {
         methodChannel = MethodChannel(binaryMessenger, METHOD_CHANNEL)
@@ -62,46 +63,97 @@ class AudioRecordPlugin private constructor(
             }
         })
 
-        bindRecordingService()
     }
 
     private fun bindRecordingService() {
+        if (isBound && recordingService != null) return
+        if (isBinding) return
+
+        isBinding = true
         serviceConnection = object : android.content.ServiceConnection {
             override fun onServiceConnected(name: android.content.ComponentName, service: android.os.IBinder) {
                 val binder = service as AudioRecordingService.AudioBinder
                 recordingService = binder.getService()
                 isBound = true
+                isBinding = false
+                pendingStartResult?.let { result ->
+                    pendingStartResult = null
+                    startRecordingOnBoundService(result)
+                }
             }
 
             override fun onServiceDisconnected(name: android.content.ComponentName) {
                 recordingService = null
                 isBound = false
+                isBinding = false
             }
         }
 
         val intent = Intent(context, AudioRecordingService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(intent)
-        } else {
-            context.startService(intent)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+            if (!context.bindService(intent, serviceConnection!!, Context.BIND_AUTO_CREATE)) {
+                isBinding = false
+                serviceConnection = null
+                context.stopService(intent)
+                pendingStartResult?.error("BIND_FAILED", "Could not bind the recording service", null)
+                pendingStartResult = null
+            }
+        } catch (error: SecurityException) {
+            isBinding = false
+            context.stopService(intent)
+            pendingStartResult?.error("PERMISSION_DENIED", error.message, null)
+            pendingStartResult = null
+        } catch (error: RuntimeException) {
+            isBinding = false
+            context.stopService(intent)
+            pendingStartResult?.error("SERVICE_START_FAILED", error.message, null)
+            pendingStartResult = null
         }
-        context.bindService(intent, serviceConnection!!, Context.BIND_AUTO_CREATE)
     }
 
     private fun unbindRecordingService() {
-        if (isBound) {
+        if (isBound && serviceConnection != null) {
             context.unbindService(serviceConnection!!)
             isBound = false
         }
+        recordingService = null
+        serviceConnection = null
     }
 
     private fun startRecording(result: MethodChannel.Result) {
-        if (!isBound || recordingService == null) {
-            result.error("NOT_READY", "Recording service not bound", null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            result.error("PERMISSION_DENIED", "Microphone permission has not been granted", null)
             return
         }
 
-        recordingService?.startRecording(object : AudioRecordingService.PitchCallback {
+        if (isBound && recordingService != null) {
+            startRecordingOnBoundService(result)
+            return
+        }
+        if (pendingStartResult != null) {
+            result.error("BUSY", "A recording request is already being prepared", null)
+            return
+        }
+        pendingStartResult = result
+        bindRecordingService()
+    }
+
+    private fun startRecordingOnBoundService(result: MethodChannel.Result) {
+        val service = recordingService
+        if (!isBound || service == null) {
+            result.error("NOT_READY", "Recording service is not bound", null)
+            return
+        }
+
+        val started = service.startRecording(object : AudioRecordingService.PitchCallback {
             override fun onPitchDetected(pitchResult: YinPitchDetector.PitchResult) {
                 val map = mapOf(
                     "timestamp" to pitchResult.timestamp,
@@ -117,16 +169,18 @@ class AudioRecordPlugin private constructor(
             }
         })
 
-        result.success(true)
+        if (started) {
+            result.success(true)
+        } else {
+            result.error("RECORDING_FAILED", "Could not start microphone capture", null)
+        }
     }
 
     private fun stopRecording(result: MethodChannel.Result) {
-        if (!isBound || recordingService == null) {
-            result.error("NOT_READY", "Recording service not bound", null)
-            return
+        if (isBound && recordingService != null) {
+            recordingService?.stopRecording()
+            unbindRecordingService()
         }
-
-        recordingService?.stopRecording()
         result.success(true)
     }
 

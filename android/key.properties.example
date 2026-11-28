@@ -1,0 +1,8 @@
+# Copy this file to android/key.properties and fill in your values
+# NEVER commit android/key.properties to version control!
+# It is already in .gitignore
+
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyPassword=YOUR_KEY_PASSWORD
+keyAlias=minioke-upload
+storeFile=../keystore/minioke-upload.keystore

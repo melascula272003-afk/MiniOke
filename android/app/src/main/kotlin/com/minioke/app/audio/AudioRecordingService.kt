@@ -8,10 +8,7 @@ import android.media.MediaRecorder
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
-import android.util.Log
-import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 
 /**
  * Foreground service for continuous audio recording during singing
@@ -53,17 +50,27 @@ class AudioRecordingService : Service() {
         return START_STICKY
     }
 
-    fun startRecording(callback: PitchCallback) {
-        if (isRecording) return
+    fun startRecording(callback: PitchCallback): Boolean {
+        if (isRecording) return true
 
         pitchCallback = callback
-        isRecording = true
 
-        val bufferSize = AudioRecord.getMinBufferSize(
+        val minimumBufferSize = AudioRecord.getMinBufferSize(
             YinPitchDetector.DEFAULT_SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
-        ) * 4
+        )
+        if (minimumBufferSize <= 0) {
+            pitchCallback?.onError(
+                "AudioRecord returned invalid buffer size: $minimumBufferSize"
+            )
+            pitchCallback = null
+            return false
+        }
+        val bufferSize = maxOf(
+            minimumBufferSize * 4,
+            YinPitchDetector.DEFAULT_BUFFER_SIZE * Short.SIZE_BYTES
+        )
 
         audioRecord = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION,
@@ -75,24 +82,52 @@ class AudioRecordingService : Service() {
 
         if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
             pitchCallback?.onError("AudioRecord initialization failed")
-            isRecording = false
-            return
+            audioRecord?.release()
+            audioRecord = null
+            pitchCallback = null
+            return false
         }
 
-        audioRecord?.startRecording()
+        try {
+            audioRecord?.startRecording()
+        } catch (error: SecurityException) {
+            pitchCallback?.onError(error.message ?: "Microphone permission was denied")
+            audioRecord?.release()
+            audioRecord = null
+            pitchCallback = null
+            return false
+        } catch (error: IllegalStateException) {
+            pitchCallback?.onError(error.message ?: "Audio recorder could not start")
+            audioRecord?.release()
+            audioRecord = null
+            pitchCallback = null
+            return false
+        }
 
+        isRecording = true
         recordingThread = Thread(this::recordingLoop, "AudioRecordingThread")
         recordingThread?.priority = Thread.MAX_PRIORITY
         recordingThread?.start()
+        return true
     }
 
     fun stopRecording() {
+        if (!isRecording && audioRecord == null) {
+            stopForeground(true)
+            stopSelf()
+            return
+        }
+
         isRecording = false
+        try {
+            audioRecord?.stop()
+        } catch (_: IllegalStateException) {
+            // The recorder may already have stopped after a capture error.
+        }
         recordingThread?.interrupt()
         recordingThread?.join(1000)
         recordingThread = null
 
-        audioRecord?.stop()
         audioRecord?.release()
         audioRecord = null
 
@@ -120,6 +155,8 @@ class AudioRecordingService : Service() {
                 result?.let { pitchCallback?.onPitchDetected(it) }
             } else if (readCount < 0) {
                 pitchCallback?.onError("AudioRecord read error: $readCount")
+                isRecording = false
+                break
             }
         }
     }

@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:record/record.dart';
 
-// Platform channel names
+// Platform channel names (mobile only)
 const String _methodChannelName = 'minioke.app/audio_record';
 const String _eventChannelName = 'minioke.app/audio_stream';
 
@@ -14,8 +16,13 @@ const String _getMinBufferSize = 'getMinBufferSize';
 const String _hasPermission = 'hasRecordPermission';
 
 final audioEngineProvider = Provider<AudioEngine>((ref) {
-  return AudioEngine();
+  final engine = AudioEngine();
+  ref.onDispose(engine.dispose);
+  return engine;
 });
+
+/// Whether the current platform supports native audio recording with pitch detection
+bool get kSupportsNativeAudio => !kIsWeb;
 
 final pitchStreamProvider = StreamProvider<PitchFrame>((ref) {
   final engine = ref.read(audioEngineProvider);
@@ -27,37 +34,57 @@ class _IsRecordingNotifier extends Notifier<bool> {
   bool build() => false;
 }
 
-final isRecordingProvider = NotifierProvider<_IsRecordingNotifier, bool>(_IsRecordingNotifier.new);
+final isRecordingProvider = NotifierProvider<_IsRecordingNotifier, bool>(
+  _IsRecordingNotifier.new,
+);
 
 class _MicPermissionNotifier extends Notifier<MicPermission> {
   @override
   MicPermission build() => MicPermission.undetermined;
 }
 
-final micPermissionProvider = NotifierProvider<_MicPermissionNotifier, MicPermission>(_MicPermissionNotifier.new);
+final micPermissionProvider =
+    NotifierProvider<_MicPermissionNotifier, MicPermission>(
+      _MicPermissionNotifier.new,
+    );
 
 enum MicPermission { undetermined, granted, denied, permanentlyDenied }
 
 class AudioEngine {
-  final StreamController<PitchFrame> _pitchController = StreamController<PitchFrame>.broadcast();
+  final StreamController<PitchFrame> _pitchController =
+      StreamController<PitchFrame>.broadcast();
   bool _isInitialized = false;
   bool _isRecording = false;
   final List<PitchFrame> _recordedFrames = [];
 
-  // Platform channels
-  final MethodChannel _methodChannel = const MethodChannel(_methodChannelName);
-  final EventChannel _eventChannel = const EventChannel(_eventChannelName);
+  // Platform channels (mobile only)
+  final MethodChannel? _methodChannel = kIsWeb
+      ? null
+      : const MethodChannel(_methodChannelName);
+  final EventChannel? _eventChannel = kIsWeb
+      ? null
+      : const EventChannel(_eventChannelName);
   StreamSubscription<dynamic>? _eventSubscription;
+  double? _recordingStartTime;
 
   Stream<PitchFrame> get pitchStream => _pitchController.stream;
   bool get isRecording => _isRecording;
   List<PitchFrame> get recordedFrames => List.unmodifiable(_recordedFrames);
 
+  /// Whether this platform supports native audio recording with pitch detection
+  bool get supportsRecording => kSupportsNativeAudio;
+
   Future<void> initialize() async {
     if (_isInitialized) return;
 
+    if (!kSupportsNativeAudio) {
+      // On web, we don't have native pitch detection
+      _isInitialized = true;
+      return;
+    }
+
     // Subscribe to pitch events from native
-    _eventSubscription = _eventChannel.receiveBroadcastStream().listen(
+    _eventSubscription = _eventChannel!.receiveBroadcastStream().listen(
       _onPitchEvent,
       onError: _onPitchError,
       onDone: _onPitchDone,
@@ -67,35 +94,57 @@ class AudioEngine {
   }
 
   Future<void> startRecording() async {
+    if (!supportsRecording) {
+      throw UnsupportedError(
+        'Real-time pitch detection and scoring is only available in the MiniOke mobile app. '
+        'Please download the app from the Play Store or App Store to sing and get scored!',
+      );
+    }
+
     if (_isRecording) return;
 
+    final permissionRecorder = AudioRecorder();
     try {
-      final result = await _methodChannel.invokeMethod<bool>(_startRecording);
+      if (!await permissionRecorder.hasPermission()) {
+        throw StateError('Microphone permission is required to sing.');
+      }
+    } finally {
+      await permissionRecorder.dispose();
+    }
+
+    try {
+      _recordingStartTime = DateTime.now().millisecondsSinceEpoch.toDouble();
+      final result = await _methodChannel!.invokeMethod<bool>(_startRecording);
       if (result == true) {
         _isRecording = true;
         _recordedFrames.clear();
       } else {
+        _recordingStartTime = null;
         throw Exception('Failed to start recording');
       }
     } on PlatformException catch (e) {
+      _recordingStartTime = null;
       throw Exception('Recording error: ${e.message}');
     }
   }
 
   Future<void> stopRecording() async {
-    if (!_isRecording) return;
+    if (!supportsRecording || !_isRecording) return;
 
     try {
-      await _methodChannel.invokeMethod<bool>(_stopRecording);
+      await _methodChannel!.invokeMethod<bool>(_stopRecording);
       _isRecording = false;
+      _recordingStartTime = null;
     } on PlatformException catch (e) {
       throw Exception('Stop recording error: ${e.message}');
     }
   }
 
   Future<bool> checkPermission() async {
+    if (!supportsRecording) return false;
+
     try {
-      final result = await _methodChannel.invokeMethod<bool>(_hasPermission);
+      final result = await _methodChannel!.invokeMethod<bool>(_hasPermission);
       return result ?? false;
     } on PlatformException {
       return false;
@@ -103,8 +152,10 @@ class AudioEngine {
   }
 
   Future<int> getMinBufferSize() async {
+    if (!supportsRecording) return 4096;
+
     try {
-      final result = await _methodChannel.invokeMethod<int>(_getMinBufferSize);
+      final result = await _methodChannel!.invokeMethod<int>(_getMinBufferSize);
       return result ?? 4096;
     } on PlatformException {
       return 4096;
@@ -115,9 +166,13 @@ class AudioEngine {
     if (!_isRecording) return;
 
     try {
+      if (event is! Map) {
+        throw const FormatException('Expected a pitch event map.');
+      }
       final map = Map<String, dynamic>.from(event);
       final frame = PitchFrame(
-        timestamp: (map['timestamp'] as num).toDouble(),
+        timestamp:
+            (map['timestamp'] as num).toDouble() - (_recordingStartTime ?? 0),
         frequencyHz: (map['frequency'] as num).toDouble(),
         confidence: (map['confidence'] as num).toDouble(),
         rms: (map['rms'] as num).toDouble(),
@@ -125,8 +180,11 @@ class AudioEngine {
 
       _recordedFrames.add(frame);
       _pitchController.add(frame);
-    } catch (e) {
-      // Ignore parsing errors
+    } catch (error, stackTrace) {
+      _pitchController.addError(
+        FormatException('Invalid native pitch event: $error'),
+        stackTrace,
+      );
     }
   }
 
