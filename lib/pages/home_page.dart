@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/song.dart';
@@ -131,18 +132,30 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
           ),
 
-        // Section Header
-        const SliverPadding(
-          padding: EdgeInsets.fromLTRB(22, 24, 22, 0),
+        // Section Header + Add Custom Song (C1)
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(22, 24, 22, 0),
           sliver: SliverToBoxAdapter(
-            child: Text(
-              'Find your\nnext high note.',
-              style: TextStyle(
-                fontSize: 34,
-                height: 1.08,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -1.2,
-              ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Find your\nnext high note.',
+                    style: TextStyle(
+                      fontSize: 34,
+                      height: 1.08,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -1.2,
+                    ),
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: _showAddCustomSongSheet,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add Song'),
+                ),
+              ],
             ),
           ),
         ),
@@ -263,9 +276,26 @@ class _HomePageState extends ConsumerState<HomePage> {
         onRetry: () => ref.invalidate(songsProvider),
       ),
       data: (rawSongs) {
+        final customSongs =
+            ref.watch(customSongsProvider).asData?.value ?? const <Song>[];
+        final filteredCustom = customSongs.where((s) {
+          if (queryGenre != null &&
+              s.genre.toLowerCase() != queryGenre.toLowerCase()) {
+            return false;
+          }
+          if (querySearch != null && querySearch.isNotEmpty) {
+            final q = querySearch.toLowerCase();
+            if (!s.title.toLowerCase().contains(q) &&
+                !s.artist.toLowerCase().contains(q)) {
+              return false;
+            }
+          }
+          return true;
+        });
+        final combined = <Song>[...filteredCustom, ...rawSongs];
         final songs = isFavoritesFilter
-            ? rawSongs.where((s) => favorites.contains(s.id)).toList()
-            : rawSongs;
+            ? combined.where((s) => favorites.contains(s.id)).toList()
+            : combined;
 
         if (songs.isEmpty) {
           return SliverPadding(
@@ -462,6 +492,52 @@ class _HomePageState extends ConsumerState<HomePage> {
 
                 // Mic Latency Calibration Card (0-cost local setting)
                 _LatencyCalibrationCard(),
+
+                const SizedBox(height: 16),
+
+                // Local Data Export / Import Backup Card (C3)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF141722),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFF2D3345)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'LOCAL DATA BACKUP',
+                        style: TextStyle(
+                          fontSize: 11,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF969BAA),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _exportLocalBackup,
+                              icon: const Icon(Icons.copy_rounded, size: 16),
+                              label: const Text('Export JSON'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _importLocalBackup,
+                              icon: const Icon(Icons.restore_rounded, size: 16),
+                              label: const Text('Import JSON'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
 
                 const SizedBox(height: 20),
 
@@ -664,6 +740,178 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   void _navigateToProfile() {
     setState(() => _tabIndex = 3);
+  }
+
+  Future<void> _showAddCustomSongSheet() async {
+    final urlController = TextEditingController();
+    final titleController = TextEditingController();
+    final artistController = TextEditingController();
+    String genre = 'OPM';
+
+    final added = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF141722),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            22,
+            20,
+            22,
+            MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Add Custom Song (Free Local Songbook)',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: urlController,
+                decoration: const InputDecoration(
+                  labelText: 'YouTube URL / Video ID (optional)',
+                  hintText: 'https://youtu.be/...',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: titleController,
+                decoration: const InputDecoration(labelText: 'Song Title'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: artistController,
+                decoration: const InputDecoration(labelText: 'Artist'),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: genre,
+                dropdownColor: const Color(0xFF141722),
+                decoration: const InputDecoration(labelText: 'Genre'),
+                items: const ['OPM', 'Pop', 'R&B', 'Indie', 'Rock', 'Ballad']
+                    .map((g) => DropdownMenuItem(value: g, child: Text(g)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setModalState(() => genre = v);
+                },
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => Navigator.pop(sheetContext, true),
+                child: const Text('Save to My Songbook'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (added == true && mounted) {
+      var title = titleController.text.trim();
+      var artist = artistController.text.trim();
+      final rawUrl = urlController.text.trim();
+      final ytId = extractYoutubeVideoId(rawUrl);
+
+      if (ytId != null && (title.isEmpty || artist.isEmpty)) {
+        final meta = await fetchYoutubeVideoOembed(ytId);
+        if (title.isEmpty) title = meta.title;
+        if (artist.isEmpty) artist = meta.channelTitle;
+      }
+
+      if (title.isNotEmpty && mounted) {
+        final song = Song(
+          id: 'custom-${DateTime.now().millisecondsSinceEpoch}',
+          title: title,
+          artist: artist.isEmpty ? 'Custom Singer' : artist,
+          genre: genre,
+          language: genre == 'OPM' ? 'Filipino' : 'English',
+          durationSeconds: 210,
+          coverColor: 0xFF7657D5,
+          coverUrl: ytId != null
+              ? 'https://www.youtube.com/watch?v=$ytId'
+              : (rawUrl.isEmpty ? null : rawUrl),
+          isFeatured: false,
+          bpm: 100,
+          difficulty: const SongDifficulty.normal(),
+        );
+        await ref.read(customSongsProvider.notifier).addSong(song);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Added "${song.title}" to your songbook!')),
+          );
+        }
+      }
+    }
+
+    urlController.dispose();
+    titleController.dispose();
+    artistController.dispose();
+  }
+
+  Future<void> _exportLocalBackup() async {
+    final json =
+        await ref.read(localStorageServiceProvider).exportBackupJson();
+    await Clipboard.setData(ClipboardData(text: json));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Backup JSON copied to clipboard!')),
+    );
+  }
+
+  Future<void> _importLocalBackup() async {
+    final controller = TextEditingController();
+    final submitted = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF141722),
+        title: const Text('Import Local Backup'),
+        content: TextField(
+          controller: controller,
+          maxLines: 5,
+          decoration: const InputDecoration(
+            hintText: 'Paste exported MiniOke backup JSON...',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Restore'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (submitted == null || submitted.isEmpty || !mounted) return;
+    try {
+      await ref.read(localStorageServiceProvider).importBackupJson(submitted);
+      ref.invalidate(favoritesProvider);
+      ref.invalidate(localSingHistoryProvider);
+      ref.invalidate(latencyOffsetProvider);
+      ref.invalidate(customSongsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Backup restored successfully!')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not restore backup: $error')),
+        );
+      }
+    }
   }
 
   void _navigateToAuth() {

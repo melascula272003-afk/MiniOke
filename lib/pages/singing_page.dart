@@ -47,6 +47,7 @@ class _SingingPageState extends ConsumerState<SingingPage>
 
   int _countdown = 3;
   double _elapsedSeconds = 0.0;
+  int _keyTransposeSemitones = 0; // C2: -6 to +6 semitones
   bool _isCountdown = true;
   bool _isMicActive = false;
   bool _hasSubmittedScore = false;
@@ -290,10 +291,11 @@ class _SingingPageState extends ConsumerState<SingingPage>
           ? _elapsedSeconds
           : widget.song.durationSeconds.toDouble();
       final timingFrames = _detectOnsets(pitchFrames);
+      final activeNotes = _transposedReferenceNotes();
       final localResult = ScoreEngine.calculateScore(
         pitchFrames: pitchFrames,
         timingFrames: timingFrames,
-        referenceNotes: _referenceNotes,
+        referenceNotes: activeNotes,
         songDuration: duration,
       );
 
@@ -448,16 +450,33 @@ class _SingingPageState extends ConsumerState<SingingPage>
     super.dispose();
   }
 
+  List<MidiNote> _transposedReferenceNotes() {
+    if (_keyTransposeSemitones == 0) return _referenceNotes;
+    return _referenceNotes
+        .map(
+          (n) => MidiNote(
+            midiNote: (n.midiNote + _keyTransposeSemitones).clamp(36, 96),
+            startTime: n.startTime,
+            endTime: n.endTime,
+            velocity: n.velocity,
+          ),
+        )
+        .toList(growable: false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final totalDuration = widget.song.durationSeconds > 0
         ? widget.song.durationSeconds.toDouble()
         : 180.0;
     final progress = (_elapsedSeconds / totalDuration).clamp(0.0, 1.0);
-    final targetNote = ReferenceNoteGenerator.findTargetNote(
+    final rawTarget = ReferenceNoteGenerator.findTargetNote(
       _referenceNotes,
       _elapsedSeconds,
     );
+    final targetMidi = rawTarget != null
+        ? (rawTarget.midiNote + _keyTransposeSemitones).clamp(36, 96)
+        : null;
 
     return Scaffold(
       backgroundColor: const Color(0xFF0A0C14),
@@ -574,8 +593,56 @@ class _SingingPageState extends ConsumerState<SingingPage>
 
                 const SizedBox(height: 24),
 
-                // Live Pitch Visualizer with dynamic target note guide
-                PitchVisualizer(targetMidiNote: targetNote?.midiNote),
+                // Live Pitch Visualizer with dynamic transposed target note guide
+                PitchVisualizer(targetMidiNote: targetMidi),
+
+                const SizedBox(height: 10),
+
+                // Vocal Key Transpose Bar (C2: -6 to +6 semitones)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: 'Lower key (-1 semitone)',
+                      onPressed: _keyTransposeSemitones > -6
+                          ? () => setState(() => _keyTransposeSemitones--)
+                          : null,
+                      icon: const Icon(Icons.remove_circle_outline_rounded),
+                      color: Colors.white70,
+                      iconSize: 22,
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF141722),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF2D3345)),
+                      ),
+                      child: Text(
+                        _keyTransposeSemitones == 0
+                            ? 'Key: Original'
+                            : 'Key: ${_keyTransposeSemitones > 0 ? '+' : ''}$_keyTransposeSemitones st',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Raise key (+1 semitone)',
+                      onPressed: _keyTransposeSemitones < 6
+                          ? () => setState(() => _keyTransposeSemitones++)
+                          : null,
+                      icon: const Icon(Icons.add_circle_outline_rounded),
+                      color: Colors.white70,
+                      iconSize: 22,
+                    ),
+                  ],
+                ),
 
                 const SizedBox(height: 24),
 

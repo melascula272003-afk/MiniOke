@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/song.dart';
 
 /// Represents a locally recorded singing session (0-cost offline persistence).
 class LocalSingSession {
@@ -62,7 +63,97 @@ class LocalStorageService {
   static const _favoritesKey = 'minioke_favorite_song_ids';
   static const _historyKey = 'minioke_local_sing_history';
   static const _latencyKey = 'minioke_mic_latency_offset_ms';
+  static const _customSongsKey = 'minioke_custom_songs';
   static const _maxHistoryEntries = 50;
+
+  // ============ CUSTOM LOCAL SONGBOOK (C1) ============
+  Future<List<Song>> getCustomSongs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList(_customSongsKey) ?? const <String>[];
+    final songs = <Song>[];
+    for (final entry in raw) {
+      try {
+        final decoded = jsonDecode(entry);
+        if (decoded is Map<String, dynamic>) {
+          songs.add(Song.fromJson(decoded));
+        }
+      } catch (_) {
+        // Ignore malformed entries
+      }
+    }
+    return songs;
+  }
+
+  Future<List<Song>> addCustomSong(Song song) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = await getCustomSongs();
+    final updated = [song, ...current.where((s) => s.id != song.id)];
+    await prefs.setStringList(
+      _customSongsKey,
+      updated.map((s) => jsonEncode(s.toJson())).toList(growable: false),
+    );
+    return updated;
+  }
+
+  Future<List<Song>> removeCustomSong(String songId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = await getCustomSongs();
+    final updated = current.where((s) => s.id != songId).toList();
+    await prefs.setStringList(
+      _customSongsKey,
+      updated.map((s) => jsonEncode(s.toJson())).toList(growable: false),
+    );
+    return updated;
+  }
+
+  // ============ JSON BACKUP EXPORT / IMPORT (C3) ============
+  Future<String> exportBackupJson() async {
+    final favorites = await getFavorites();
+    final history = await getSingHistory();
+    final customSongs = await getCustomSongs();
+    final latency = await getLatencyOffsetMs();
+    return jsonEncode({
+      'version': 1,
+      'exported_at': DateTime.now().toIso8601String(),
+      'favorites': favorites.toList(),
+      'latency_offset_ms': latency,
+      'history': history.map((h) => h.toJson()).toList(),
+      'custom_songs': customSongs.map((s) => s.toJson()).toList(),
+    });
+  }
+
+  Future<void> importBackupJson(String rawJson) async {
+    final decoded = jsonDecode(rawJson);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Invalid MiniOke backup JSON.');
+    }
+    final prefs = await SharedPreferences.getInstance();
+
+    if (decoded['favorites'] is List) {
+      final favs = (decoded['favorites'] as List).whereType<String>().toList();
+      await prefs.setStringList(_favoritesKey, favs);
+    }
+    if (decoded['latency_offset_ms'] is num) {
+      await setLatencyOffsetMs((decoded['latency_offset_ms'] as num).toInt());
+    }
+    if (decoded['history'] is List) {
+      final items = (decoded['history'] as List)
+          .whereType<Map>()
+          .map((m) => LocalSingSession.fromJson(Map<String, dynamic>.from(m)))
+          .take(_maxHistoryEntries)
+          .map((s) => jsonEncode(s.toJson()))
+          .toList();
+      await prefs.setStringList(_historyKey, items);
+    }
+    if (decoded['custom_songs'] is List) {
+      final songs = (decoded['custom_songs'] as List)
+          .whereType<Map>()
+          .map((m) => Song.fromJson(Map<String, dynamic>.from(m)))
+          .map((s) => jsonEncode(s.toJson()))
+          .toList();
+      await prefs.setStringList(_customSongsKey, songs);
+    }
+  }
 
   Future<int> getLatencyOffsetMs() async {
     final prefs = await SharedPreferences.getInstance();
@@ -178,4 +269,28 @@ class LatencyOffsetNotifier extends AsyncNotifier<int> {
 
 final latencyOffsetProvider = AsyncNotifierProvider<LatencyOffsetNotifier, int>(
   LatencyOffsetNotifier.new,
+);
+
+class CustomSongsNotifier extends AsyncNotifier<List<Song>> {
+  @override
+  Future<List<Song>> build() async {
+    return ref.read(localStorageServiceProvider).getCustomSongs();
+  }
+
+  Future<void> addSong(Song song) async {
+    final updated =
+        await ref.read(localStorageServiceProvider).addCustomSong(song);
+    state = AsyncData(updated);
+  }
+
+  Future<void> removeSong(String songId) async {
+    final updated =
+        await ref.read(localStorageServiceProvider).removeCustomSong(songId);
+    state = AsyncData(updated);
+  }
+}
+
+final customSongsProvider =
+    AsyncNotifierProvider<CustomSongsNotifier, List<Song>>(
+  CustomSongsNotifier.new,
 );
