@@ -2,6 +2,10 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:minioke/models/audio_models.dart';
+import 'package:minioke/models/rank.dart';
+import 'package:minioke/models/room.dart';
+import 'package:minioke/models/song.dart';
+import 'package:minioke/models/user_profile.dart';
 import 'package:minioke/providers/song_provider.dart';
 import 'package:minioke/services/dart_yin_pitch_detector.dart';
 import 'package:minioke/services/lrc_parser.dart';
@@ -183,6 +187,78 @@ void main() {
       expect(lines[1].endTime, closeTo(12.0, 0.01));
       expect(lines[2].text, 'Final line');
       expect(lines[2].endTime, greaterThan(12.0));
+    });
+  });
+
+  group('Supabase snake_case JSON deserialization (A1)', () {
+    test('Song.fromJson parses Postgres snake_case row with hex cover_color', () {
+      final song = Song.fromJson({
+        'id': 'song-001',
+        'title': 'Bituin',
+        'artist': 'Clara Sol',
+        'genre': 'OPM',
+        'language': 'Filipino',
+        'duration_seconds': 218,
+        'cover_color': 'FF573F9E',
+        'cover_url': null,
+        'is_featured': true,
+        'bpm': 92,
+        'difficulty': 'normal',
+        'midi_ref_path': 'tracks/bituin.mid',
+      });
+      expect(song.durationSeconds, 218);
+      expect(song.coverColor, 0xFF573F9E);
+      expect(song.isFeatured, isTrue);
+      expect(song.midiRefPath, 'tracks/bituin.mid');
+    });
+
+    test('Rank.fromJson handles Postgres snake_case row with null peak fields', () {
+      final rank = Rank.fromJson({
+        'user_id': 'u-1',
+        'tier': 'Croak',
+        'division': 3,
+        'mmr': 1000,
+        'peak_mmr': null,
+        'peak_tier': null,
+        'season_id': 's-1',
+        'placement_remaining': 5,
+        'wins': 0,
+        'losses': 0,
+        'streak': 0,
+        'last_match_at': null,
+        'updated_at': '2026-12-04T00:00:00Z',
+      });
+      expect(rank.userId, 'u-1');
+      expect(rank.peakMmr, 1000);
+      expect(rank.peakTier, const RankTier.croak());
+    });
+
+    test('Room.fromJson and UserProfile.fromJson parse snake_case Postgres rows', () {
+      final room = Room.fromJson({
+        'id': 'r-1',
+        'code': 'ABC123',
+        'type': 'casual',
+        'host_id': 'u-1',
+        'song_id': 'song-001',
+        'max_players': 2,
+        'state': 'waiting',
+        'settings': {'bestOf': 3},
+        'created_at': '2026-12-04T00:00:00Z',
+      });
+      expect(room.hostId, 'u-1');
+      expect(room.songId, 'song-001');
+
+      final profile = UserProfile.fromJson({
+        'id': 'u-1',
+        'username': 'singer1',
+        'display_name': 'Singer One',
+        'avatar_url': null,
+        'region': 'PH',
+        'bio': 'OPM fan',
+        'created_at': '2026-12-04T00:00:00Z',
+        'updated_at': '2026-12-04T00:00:00Z',
+      });
+      expect(profile.displayName, 'Singer One');
     });
   });
 }

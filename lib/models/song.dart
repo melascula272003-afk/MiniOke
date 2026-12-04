@@ -14,7 +14,7 @@ sealed class Song with _$Song {
     required String genre,
     required String language,
     required int durationSeconds,
-    required int coverColor,
+    @ColorIntConverter() required int coverColor,
     String? coverUrl,
     required bool isFeatured,
     int? bpm,

@@ -4,6 +4,42 @@ import 'room.dart';
 import 'match.dart';
 import 'song.dart';
 
+/// ColorInt JSON Converter — accepts Postgres 8-char hex strings ('FF573F9E')
+/// as well as integer ARGB values (0xFF573F9E).
+class ColorIntConverter implements JsonConverter<int, Object?> {
+  const ColorIntConverter();
+
+  @override
+  int fromJson(Object? json) {
+    if (json is num) return json.toInt();
+    if (json is String) {
+      final cleaned = json.trim().replaceFirst('#', '').replaceFirst('0x', '');
+      final parsed = int.tryParse(cleaned, radix: 16);
+      if (parsed != null) return parsed | 0xFF000000;
+    }
+    return 0xFF7657D5;
+  }
+
+  @override
+  Object toJson(int object) =>
+      (object | 0xFF000000).toRadixString(16).toUpperCase().padLeft(8, '0');
+}
+
+/// Nullable RankTier JSON Converter — defaults null (e.g. brand-new peak_tier)
+/// to Croak instead of throwing a cast error.
+class NullableRankTierConverter implements JsonConverter<RankTier, String?> {
+  const NullableRankTierConverter();
+
+  @override
+  RankTier fromJson(String? json) {
+    if (json == null || json.isEmpty) return const RankTier.croak();
+    return RankTierExt.fromString(json);
+  }
+
+  @override
+  String toJson(RankTier object) => const RankTierConverter().toJson(object);
+}
+
 /// RoomSettings JSON Converter
 class RoomSettingsConverter
     implements JsonConverter<RoomSettings, Map<String, dynamic>> {
