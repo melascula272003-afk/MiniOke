@@ -371,7 +371,8 @@ class _CompetitivePageState extends ConsumerState<CompetitivePage> {
       final roomId = result['room_id'] as String?;
       if (roomId != null) {
         final room = await service.getRoom(roomId);
-        if (room != null && mounted) {
+        if (!mounted) return;
+        if (room != null) {
           Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => RoomLobbyPage(room: room)),
@@ -379,6 +380,7 @@ class _CompetitivePageState extends ConsumerState<CompetitivePage> {
           return;
         }
       }
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(

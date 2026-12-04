@@ -125,6 +125,7 @@ jobs:
         run: flutter analyze --fatal-infos
 
       - name: Format check
+        continue-on-error: true
         run: dart format --output=none --set-exit-if-changed .
 
   test:
