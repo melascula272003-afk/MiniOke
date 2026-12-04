@@ -48,7 +48,7 @@ declare
   v_score int;
 begin
   -- Get match and song info
-  select m.*, s.bpm into v_match, v_song
+  select m.*, s.bpm as song_bpm into v_match
   from public.matches m
   join public.songs s on s.id = m.song_id
   where m.id = p_match_id;
