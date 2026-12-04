@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 import '../data/sample_songs.dart';
 import '../models/audio_models.dart';
@@ -51,6 +52,11 @@ class _SingingPageState extends ConsumerState<SingingPage>
   bool _isCountdown = true;
   bool _isMicActive = false;
   bool _hasSubmittedScore = false;
+  // C7: Live Room Score Race HUD (Supabase Realtime Broadcast)
+  RealtimeChannel? _raceChannel;
+  Timer? _raceBroadcastTimer;
+  int _liveMyScore = 0;
+  int _liveOpponentScore = 0;
   late AnimationController _pulseController;
   late List<MidiNote> _referenceNotes;
   late List<LyricLine> _syncedLyrics;
@@ -89,8 +95,58 @@ class _SingingPageState extends ConsumerState<SingingPage>
     }
 
     _initMediaPlayers();
+    _initLiveScoreRaceChannel();
     unawaited(_loadMidiReferenceIfAvailable());
     _startCountdown();
+  }
+
+  void _initLiveScoreRaceChannel() {
+    final room = widget.room;
+    final client = ref.read(supabaseClientProvider);
+    final currentUser = ref.read(currentUserProvider);
+    if (room == null || !room.isCompetitive || client == null || currentUser == null) {
+      return;
+    }
+
+    final channel = client.channel('room-race:${room.id}');
+    channel
+        .onBroadcast(
+          event: 'live_score',
+          callback: (payload) {
+            final senderId = payload['user_id'] as String?;
+            final score = (payload['score'] as num?)?.toInt();
+            if (senderId != null &&
+                senderId != currentUser.id &&
+                score != null &&
+                mounted) {
+              setState(() => _liveOpponentScore = score.clamp(0, 100));
+            }
+          },
+        )
+        .subscribe();
+    _raceChannel = channel;
+
+    _raceBroadcastTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (!mounted || _isCountdown || _hasSubmittedScore) return;
+      final frames = ref.read(audioEngineProvider).getRecordedPitchFrames();
+      if (frames.length < 5) return;
+      final recent = frames.length > 60
+          ? frames.sublist(frames.length - 60)
+          : frames;
+      final rolling = ScoreEngine.calculateScore(
+        pitchFrames: recent,
+        timingFrames: _detectOnsets(recent),
+        referenceNotes: _transposedReferenceNotes(),
+        songDuration: _elapsedSeconds > 1 ? _elapsedSeconds : 1,
+      ).totalScore;
+      if (mounted) setState(() => _liveMyScore = rolling);
+      unawaited(
+        channel.sendBroadcastMessage(
+          event: 'live_score',
+          payload: {'user_id': currentUser.id, 'score': rolling},
+        ),
+      );
+    });
   }
 
   Future<void> _loadMidiReferenceIfAvailable() async {
@@ -438,6 +494,13 @@ class _SingingPageState extends ConsumerState<SingingPage>
   void dispose() {
     _countdownTimer?.cancel();
     _songTimer?.cancel();
+    _raceBroadcastTimer?.cancel();
+    if (_raceChannel != null) {
+      final client = ref.read(supabaseClientProvider);
+      if (client != null) {
+        unawaited(client.removeChannel(_raceChannel!));
+      }
+    }
     _stopwatch.stop();
     _pitchErrorSubscription?.cancel();
     final engine = ref.read(audioEngineProvider);
@@ -579,6 +642,55 @@ class _SingingPageState extends ConsumerState<SingingPage>
                     ],
                   ),
                 ),
+
+                // C7: Live Room Score Race HUD (Competitive 1v1)
+                if (widget.room != null && widget.room!.isCompetitive)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF141722).withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: const Color(0xFFFFD700).withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'YOU: $_liveMyScore',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFFB8F28B),
+                              fontSize: 13,
+                            ),
+                          ),
+                          const Text(
+                            'LIVE RACE',
+                            style: TextStyle(
+                              fontSize: 10,
+                              letterSpacing: 1.2,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFFFD700),
+                            ),
+                          ),
+                          Text(
+                            'OPP: $_liveOpponentScore',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF9B7BFF),
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
 
                 const Spacer(),
 

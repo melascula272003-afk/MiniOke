@@ -210,6 +210,26 @@ class SupabaseService {
     int limit = 100,
   }) async {
     if (seasonId.isEmpty) return const [];
+    if (scope == 'friends') {
+      final rows = await _client.rpc(
+        'get_friends_leaderboard',
+        params: {'p_season_id': seasonId},
+      );
+      if (rows is! List) return const [];
+      return rows.whereType<Map>().map((e) {
+        final map = Map<String, dynamic>.from(e);
+        return LeaderboardEntry(
+          rankPosition: (map['rank_position'] as num).toInt(),
+          userId: map['user_id'] as String,
+          username: map['username'] as String? ?? 'Singer',
+          avatarUrl: map['avatar_url'] as String?,
+          mmr: (map['mmr'] as num).toInt(),
+          tier: RankTierExt.fromString(map['tier'] as String? ?? 'Croak'),
+          division: (map['division'] as num?)?.toInt() ?? 3,
+        );
+      }).toList();
+    }
+
     final baseQuery = _client
         .from('leaderboards')
         .select('*, profiles!inner(username, avatar_url)')
@@ -233,6 +253,13 @@ class SupabaseService {
         division: (e['division'] as num?)?.toInt() ?? 3,
       );
     }).toList();
+  }
+
+  Future<void> addFriendByUsername(String username) async {
+    await _client.rpc(
+      'add_friend_by_username',
+      params: {'p_username': username.trim()},
+    );
   }
 
   // ============ SONGS ============

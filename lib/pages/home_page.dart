@@ -15,6 +15,7 @@ import 'casual_page.dart';
 import 'competitive_page.dart';
 import 'rank_page.dart';
 import 'song_preview_page.dart';
+import 'vocal_warmup_page.dart';
 
 const String _youtubeApiKey = String.fromEnvironment('YOUTUBE_API_KEY');
 
@@ -192,6 +193,22 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ),
                 ),
               ],
+            ),
+          ),
+        ),
+
+        // Vocal Warm-Up Quick Launcher (C6)
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
+          sliver: SliverToBoxAdapter(
+            child: _ModeCard(
+              icon: Icons.tune_rounded,
+              title: 'Vocal Warm-Up & Pitch Trainer',
+              subtitle: '2-min interactive C-major scale drill (Free)',
+              color: const Color(0xFF9B7BFF),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const VocalWarmupPage()),
+              ),
             ),
           ),
         ),

@@ -7,6 +7,7 @@ import '../providers/auth_provider.dart';
 import '../providers/match_provider.dart';
 import '../providers/user_provider.dart';
 import '../services/local_storage_service.dart';
+import '../services/supabase_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common/leaderboard_tile.dart';
 import '../widgets/common/loading_shimmer.dart';
@@ -391,6 +392,13 @@ class _RankPageState extends ConsumerState<RankPage>
                     ),
                   ),
                 ),
+              const Spacer(),
+              if (_leaderboardScope == 'friends')
+                TextButton.icon(
+                  onPressed: () => _showAddFriendDialog(query),
+                  icon: const Icon(Icons.person_add_rounded, size: 16),
+                  label: const Text('Add'),
+                ),
             ],
           ),
         ),
@@ -452,6 +460,48 @@ class _RankPageState extends ConsumerState<RankPage>
         ),
       ],
     );
+  }
+
+  Future<void> _showAddFriendDialog(LeaderboardQuery query) async {
+    final controller = TextEditingController();
+    final username = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF141722),
+        title: const Text('Add Friend'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(labelText: 'Singer username'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Add Friend'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (username == null || username.isEmpty || !mounted) return;
+    try {
+      await ref.read(supabaseServiceProvider).addFriendByUsername(username);
+      ref.invalidate(leaderboardProvider(query));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Added $username to your friends!')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not add friend: $error')),
+      );
+    }
   }
 
   Widget _buildTierListTab() {
