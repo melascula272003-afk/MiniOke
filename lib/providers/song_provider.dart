@@ -31,6 +31,8 @@ final songDetailProvider = FutureProvider.family<Song?, String>((
   return await service.getSong(songId);
 });
 
+const _unset = Object();
+
 class SongFilter {
   final String? genre;
   final String? language;
@@ -51,20 +53,23 @@ class SongFilter {
   });
 
   SongFilter copyWith({
-    String? genre,
-    String? language,
-    String? difficulty,
-    bool? featured,
-    String? search,
+    Object? genre = _unset,
+    Object? language = _unset,
+    Object? difficulty = _unset,
+    Object? featured = _unset,
+    Object? search = _unset,
     int? limit,
     int? offset,
   }) {
     return SongFilter(
-      genre: genre ?? this.genre,
-      language: language ?? this.language,
-      difficulty: difficulty ?? this.difficulty,
-      featured: featured ?? this.featured,
-      search: search ?? this.search,
+      genre: identical(genre, _unset) ? this.genre : genre as String?,
+      language:
+          identical(language, _unset) ? this.language : language as String?,
+      difficulty: identical(difficulty, _unset)
+          ? this.difficulty
+          : difficulty as String?,
+      featured: identical(featured, _unset) ? this.featured : featured as bool?,
+      search: identical(search, _unset) ? this.search : search as String?,
       limit: limit ?? this.limit,
       offset: offset ?? this.offset,
     );

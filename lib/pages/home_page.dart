@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/song.dart';
 import '../providers/auth_provider.dart';
 import '../providers/song_provider.dart';
 import '../providers/user_provider.dart';
+import '../services/local_storage_service.dart';
 import '../widgets/common/genre_chip.dart';
 import '../widgets/common/loading_shimmer.dart';
-import '../models/song.dart';
+import '../youtube_karaoke.dart';
 import 'auth_page.dart';
+import 'casual_page.dart';
+import 'competitive_page.dart';
+import 'rank_page.dart';
 import 'song_preview_page.dart';
+
+const String _youtubeApiKey = String.fromEnvironment('YOUTUBE_API_KEY');
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -20,140 +27,42 @@ class HomePage extends ConsumerStatefulWidget {
 class _HomePageState extends ConsumerState<HomePage> {
   int _tabIndex = 0;
   final _searchController = TextEditingController();
+  final _searchFocusNode = FocusNode();
   String _activeGenre = 'All';
 
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final authState = ref.watch(authStateChangesProvider);
-    final isAuthenticated =
-        authState.hasValue && authState.value?.session != null;
+    final user = ref.watch(currentUserProvider);
+    final isAuthenticated = user != null;
     final configurationError = ref.watch(configurationErrorProvider);
     final isOffline = ref.watch(supabaseClientProvider) == null;
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: CustomScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          slivers: [
-            // Top Bar
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
-              sliver: SliverToBoxAdapter(
-                child: _TopBar(
-                  isAuthenticated: isAuthenticated,
-                  onProfileTap: () => _navigateToProfile(),
-                ),
-              ),
+        child: switch (_tabIndex) {
+          0 => _buildDiscoverBody(
+              isAuthenticated: isAuthenticated,
+              isOffline: isOffline,
+              configurationError: configurationError,
             ),
-
-            // Configuration Error / Status Banner
-            if (!isAuthenticated && _tabIndex != 3)
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
-                sliver: SliverToBoxAdapter(
-                  child: _StatusBanner(
-                    message:
-                        configurationError ??
-                        (isOffline
-                            ? 'Offline catalog mode. Connect Supabase for accounts and cloud features.'
-                            : 'Sign in to access competitive mode, rankings, and cloud sync'),
-                    icon: Icons.cloud_off_rounded,
-                    color: const Color(0xFF969BAA),
-                    onTap: () => _navigateToAuth(),
-                  ),
-                ),
-              ),
-
-            // Section Header
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 28, 22, 0),
-              sliver: SliverToBoxAdapter(
-                child: Text(
-                  _tabIndex == 0
-                      ? 'Find your\nnext high note.'
-                      : _tabIndex == 1
-                      ? 'Find your\nsound.'
-                      : _tabIndex == 2
-                      ? 'Your rank,\nyour journey.'
-                      : 'Your voice,\nyour profile.',
-                  style: const TextStyle(
-                    fontSize: 36,
-                    height: 1.08,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -1.3,
-                  ),
-                ),
-              ),
-            ),
-
-            // Search Field
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
-              sliver: SliverToBoxAdapter(
-                child: _SearchField(
-                  controller: _searchController,
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-            ),
-
-            // Genre Filter Chips
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
-              sliver: SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 38,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final genre in const [
-                        'All',
-                        'OPM',
-                        'Pop',
-                        'R&B',
-                        'Indie',
-                        'Rock',
-                        'Ballad',
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: GenreChip(
-                            label: genre,
-                            selected: _activeGenre == genre,
-                            onTap: () => setState(() => _activeGenre = genre),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Content based on tab
-            if (_tabIndex == 0)
-              _buildDiscoverTab()
-            else if (_tabIndex == 1)
-              _buildSearchTab()
-            else if (_tabIndex == 2)
-              _buildRankTab()
-            else
-              _buildProfileTab(),
-          ],
-        ),
+          1 => const YoutubeKaraokePage(apiKey: _youtubeApiKey),
+          2 => const RankPage(),
+          _ => _buildProfileBody(),
+        },
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (index) {
           setState(() {
             _tabIndex = index;
-            if (index != 1) _searchController.clear();
           });
         },
         destinations: const [
@@ -163,9 +72,9 @@ class _HomePageState extends ConsumerState<HomePage> {
             label: 'Discover',
           ),
           NavigationDestination(
-            icon: Icon(Icons.search_rounded),
-            selectedIcon: Icon(Icons.search_rounded),
-            label: 'Search',
+            icon: Icon(Icons.music_video_outlined),
+            selectedIcon: Icon(Icons.music_video_rounded),
+            label: 'Karaoke',
           ),
           NavigationDestination(
             icon: Icon(Icons.leaderboard_outlined),
@@ -182,57 +91,222 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
   }
 
-  Widget _buildDiscoverTab() {
-    final filter = ref.watch(songSearchNotifierProvider);
+  Widget _buildDiscoverBody({
+    required bool isAuthenticated,
+    required bool isOffline,
+    required String? configurationError,
+  }) {
+    return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        // Top Bar
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+          sliver: SliverToBoxAdapter(
+            child: _TopBar(
+              onSearchTap: () => _searchFocusNode.requestFocus(),
+              onProfileTap: _navigateToProfile,
+            ),
+          ),
+        ),
+
+        // Status Banner
+        if (!isAuthenticated)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+            sliver: SliverToBoxAdapter(
+              child: _StatusBanner(
+                message: configurationError ??
+                    (isOffline
+                        ? 'Offline mode active — sing solo, track scores, and save favorites free. Connect Supabase anytime for online multiplayer.'
+                        : 'Sign in to access competitive mode, rankings, and cloud sync.'),
+                icon: isOffline
+                    ? Icons.offline_bolt_rounded
+                    : Icons.cloud_off_rounded,
+                color: isOffline
+                    ? const Color(0xFFB8F28B)
+                    : const Color(0xFF969BAA),
+                onTap: _navigateToAuth,
+              ),
+            ),
+          ),
+
+        // Section Header
+        const SliverPadding(
+          padding: EdgeInsets.fromLTRB(22, 24, 22, 0),
+          sliver: SliverToBoxAdapter(
+            child: Text(
+              'Find your\nnext high note.',
+              style: TextStyle(
+                fontSize: 34,
+                height: 1.08,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -1.2,
+              ),
+            ),
+          ),
+        ),
+
+        // Play Mode Quick Launchers (Casual & Competitive)
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+          sliver: SliverToBoxAdapter(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _ModeCard(
+                    icon: Icons.mic_rounded,
+                    title: 'Casual Rooms',
+                    subtitle: 'Practice & party',
+                    color: const Color(0xFF4CAF50),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const CasualPage()),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _ModeCard(
+                    icon: Icons.sports_esports_rounded,
+                    title: 'Competitive',
+                    subtitle: 'Ranked 1v1 MMR',
+                    color: const Color(0xFFFFD700),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const CompetitivePage(),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // Search Field
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+          sliver: SliverToBoxAdapter(
+            child: _SearchField(
+              controller: _searchController,
+              focusNode: _searchFocusNode,
+              onChanged: (_) => setState(() {}),
+              onClear: () {
+                _searchController.clear();
+                setState(() {});
+              },
+            ),
+          ),
+        ),
+
+        // Genre Filter Chips (including Favorites!)
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
+          sliver: SliverToBoxAdapter(
+            child: SizedBox(
+              height: 38,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final genre in const [
+                    'All',
+                    'Favorites',
+                    'OPM',
+                    'Pop',
+                    'R&B',
+                    'Indie',
+                    'Rock',
+                    'Ballad',
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: GenreChip(
+                        label: genre,
+                        selected: _activeGenre == genre,
+                        onTap: () => setState(() => _activeGenre = genre),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        // Song Catalog
+        _buildDiscoverSongSliver(),
+      ],
+    );
+  }
+
+  Widget _buildDiscoverSongSliver() {
+    final favorites = ref.watch(favoritesProvider).asData?.value ?? const {};
+    final isFavoritesFilter = _activeGenre == 'Favorites';
+    final queryGenre =
+        (_activeGenre == 'All' || isFavoritesFilter) ? null : _activeGenre;
+    final querySearch = _searchController.text.trim().isEmpty
+        ? null
+        : _searchController.text.trim();
+
     final songsAsync = ref.watch(
       songsProvider(
-        filter.copyWith(
-          genre: _activeGenre == 'All' ? null : _activeGenre,
-          search: _searchController.text.trim().isEmpty
-              ? null
-              : _searchController.text.trim(),
+        SongFilter(
+          genre: queryGenre,
+          search: querySearch,
         ),
       ),
     );
 
     return songsAsync.when(
-      loading: () => _buildSongListShimmer(),
+      loading: _buildSongListShimmer,
       error: (error, _) => _LoadError(
         error: error.toString(),
         onRetry: () => ref.invalidate(songsProvider),
       ),
-      data: (songs) {
-        final featuredSongs = songs.where((s) => s.isFeatured).toList();
-        final regularSongs = songs.where((s) => !s.isFeatured).toList();
+      data: (rawSongs) {
+        final songs = isFavoritesFilter
+            ? rawSongs.where((s) => favorites.contains(s.id)).toList()
+            : rawSongs;
 
         if (songs.isEmpty) {
           return SliverPadding(
             padding: const EdgeInsets.fromLTRB(22, 36, 22, 60),
             sliver: SliverToBoxAdapter(
               child: _EmptyState(
-                message: _searchController.text.isNotEmpty
-                    ? 'No songs match your search. Try another title or artist.'
-                    : 'No songs in this genre yet. Try another filter.',
+                message: isFavoritesFilter
+                    ? 'No favorite songs yet. Tap the heart icon on any song to save it.'
+                    : _searchController.text.isNotEmpty
+                        ? 'No songs match your search. Try another title or artist.'
+                        : 'No songs in this genre yet. Try another filter.',
               ),
             ),
           );
         }
 
+        final featuredSongs = songs.where((s) => s.isFeatured).toList();
+        final spotlight = featuredSongs.isNotEmpty ? featuredSongs.first : null;
+        final listSongs = spotlight != null
+            ? songs.where((s) => s.id != spotlight.id).toList()
+            : songs;
+
         return SliverPadding(
-          padding: const EdgeInsets.fromLTRB(22, 10, 22, 32),
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 32),
           sliver: SliverList.separated(
-            itemCount: (featuredSongs.isNotEmpty ? 1 : 0) + regularSongs.length,
+            itemCount: (spotlight != null ? 1 : 0) + listSongs.length,
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
-              if (featuredSongs.isNotEmpty && index == 0) {
+              if (spotlight != null && index == 0) {
                 return _FeaturedCard(
-                  song: featuredSongs.first,
-                  onTap: () => _openSongPreview(featuredSongs.first),
+                  song: spotlight,
+                  onTap: () => _openSongPreview(spotlight),
                 );
               }
-              final songIndex = featuredSongs.isNotEmpty ? index - 1 : index;
-              final song = regularSongs[songIndex];
-              return _SongTile(song: song, onTap: () => _openSongPreview(song));
+              final songIndex = spotlight != null ? index - 1 : index;
+              final song = listSongs[songIndex];
+              return _SongTile(
+                song: song,
+                isFavorite: favorites.contains(song.id),
+                onTap: () => _openSongPreview(song),
+              );
             },
           ),
         );
@@ -240,125 +314,333 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
   }
 
-  Widget _buildSearchTab() {
-    // Similar to discover but with more search-focused UI
-    return _buildDiscoverTab();
-  }
+  Widget _buildProfileBody() {
+    final user = ref.watch(currentUserProvider);
+    final profileAsync = ref.watch(currentUserProfileProvider);
+    final favorites = ref.watch(favoritesProvider).asData?.value ?? const {};
+    final localHistory =
+        ref.watch(localSingHistoryProvider).asData?.value ?? const [];
 
-  Widget _buildRankTab() {
-    return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(22, 10, 22, 32),
-      sliver: SliverToBoxAdapter(
-        child: Column(
-          children: [
-            _RankSummaryCard(),
-            const SizedBox(height: 24),
-            _SeasonInfoCard(),
-            const SizedBox(height: 24),
-            _QuickStatsCard(),
-          ],
+    final avgScore = localHistory.isEmpty
+        ? 0
+        : (localHistory.map((s) => s.score).reduce((a, b) => a + b) /
+                localHistory.length)
+            .round();
+
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(22, 24, 22, 32),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Your voice,\nyour profile.',
+                  style: TextStyle(
+                    fontSize: 34,
+                    height: 1.08,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -1.2,
+                  ),
+                ),
+                const SizedBox(height: 24),
+
+                // Account Card
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF141722),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFF2D3345)),
+                  ),
+                  child: Column(
+                    children: [
+                      CircleAvatar(
+                        radius: 36,
+                        backgroundColor:
+                            const Color(0xFF9B7BFF).withValues(alpha: 0.2),
+                        child: const Icon(
+                          Icons.person_rounded,
+                          size: 36,
+                          color: Color(0xFF9B7BFF),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (user == null) ...[
+                        const Text(
+                          'Local Singer (Offline)',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Sign in anytime to sync your profile and play ranked online.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Color(0xFF969BAA)),
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: _navigateToAuth,
+                          icon: const Icon(Icons.login_rounded),
+                          label: const Text('Sign in or create account'),
+                        ),
+                      ] else ...[
+                        profileAsync.when(
+                          loading: () => const CircularProgressIndicator(),
+                          error: (_, _) => Text(
+                            user.email ?? 'MiniOke Singer',
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          data: (value) => Column(
+                            children: [
+                              Text(
+                                value?.displayName ??
+                                    value?.username ??
+                                    user.email ??
+                                    'MiniOke Singer',
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (user.email != null)
+                                Text(
+                                  user.email!,
+                                  style:
+                                      const TextStyle(color: Color(0xFF969BAA)),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            FilledButton.tonalIcon(
+                              onPressed: () => _showEditProfileSheet(
+                                profileAsync.asData?.value,
+                              ),
+                              icon: const Icon(Icons.edit_rounded, size: 18),
+                              label: const Text('Edit Profile'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                try {
+                                  await ref
+                                      .read(authServiceProvider)
+                                      ?.signOut();
+                                } catch (error) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content:
+                                            Text('Could not sign out: $error'),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                              icon: const Icon(Icons.logout_rounded),
+                              label: const Text('Sign out'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                // Mic Latency Calibration Card (0-cost local setting)
+                _LatencyCalibrationCard(),
+
+                const SizedBox(height: 20),
+
+                // Local Performance Stats (works 100% offline at $0)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF141722),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFF2D3345)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'YOUR SINGING STATS',
+                        style: TextStyle(
+                          fontSize: 11,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF969BAA),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _ProfileStat(
+                              'Sessions',
+                              '${localHistory.length}',
+                            ),
+                          ),
+                          Expanded(
+                            child: _ProfileStat(
+                              'Avg Score',
+                              localHistory.isEmpty ? '—' : '$avgScore',
+                            ),
+                          ),
+                          Expanded(
+                            child: _ProfileStat(
+                              'Favorites',
+                              '${favorites.length}',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                if (localHistory.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  const Text(
+                    'RECENT PERFORMANCES',
+                    style: TextStyle(
+                      fontSize: 11,
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF969BAA),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final session in localHistory.take(10))
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF141722),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFF2D3345)),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF9B7BFF)
+                                  .withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Center(
+                              child: Text(
+                                '${session.score}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF9B7BFF),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  session.songTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  '${session.songArtist} · ${session.mode.toUpperCase()}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF969BAA),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '${session.pitchAccuracy.round()}% pitch',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF4CAF50),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: () => _showLegalDialog(
+                        'Privacy Policy',
+                        'MiniOke processes microphone audio locally on your device for real-time vocal pitch detection. Offline favorites, score history, and latency settings stay on your device. Optional online accounts sync only profile, rank, and match telemetry to your configured Supabase project.',
+                      ),
+                      child: const Text(
+                        'Privacy Policy',
+                        style: TextStyle(color: Color(0xFF969BAA), fontSize: 12),
+                      ),
+                    ),
+                    const Text('·', style: TextStyle(color: Color(0xFF969BAA))),
+                    TextButton(
+                      onPressed: () => _showLegalDialog(
+                        'Terms of Service',
+                        'MiniOke is provided as-is for personal karaoke practice and friendly competition. Embedded YouTube videos are served by YouTube and governed by YouTube Terms of Service. Competitive matches enforce automated fair-play validation.',
+                      ),
+                      child: const Text(
+                        'Terms of Service',
+                        style: TextStyle(color: Color(0xFF969BAA), fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 
-  Widget _buildProfileTab() {
-    final user = ref.watch(currentUserProvider);
-    if (user == null) {
-      return SliverPadding(
-        padding: const EdgeInsets.fromLTRB(22, 24, 22, 32),
-        sliver: SliverToBoxAdapter(
-          child: Column(
-            children: [
-              const Icon(
-                Icons.person_outline_rounded,
-                size: 56,
-                color: Color(0xFF9B7BFF),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Your profile starts here',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Sign in to sync your profile and access online play.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xFF969BAA)),
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: _navigateToAuth,
-                icon: const Icon(Icons.login_rounded),
-                label: const Text('Sign in or create account'),
-              ),
-            ],
+  void _showLegalDialog(String title, String body) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF141722),
+        title: Text(title),
+        content: Text(
+          body,
+          style: const TextStyle(color: Color(0xFF969BAA), height: 1.5),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
           ),
-        ),
-      );
-    }
-
-    final profile = ref.watch(currentUserProfileProvider);
-    return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(22, 24, 22, 32),
-      sliver: SliverToBoxAdapter(
-        child: Column(
-          children: [
-            CircleAvatar(
-              radius: 36,
-              backgroundColor: const Color(0xFF9B7BFF).withValues(alpha: 0.2),
-              child: const Icon(
-                Icons.person_rounded,
-                size: 36,
-                color: Color(0xFF9B7BFF),
-              ),
-            ),
-            const SizedBox(height: 12),
-            profile.when(
-              loading: () => const CircularProgressIndicator(),
-              error: (error, _) => Text(
-                'Profile unavailable: $error',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xFF969BAA)),
-              ),
-              data: (value) => Column(
-                children: [
-                  Text(
-                    value?.displayName ??
-                        value?.username ??
-                        user.email ??
-                        'MiniOke singer',
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (user.email != null)
-                    Text(
-                      user.email!,
-                      style: const TextStyle(color: Color(0xFF969BAA)),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            OutlinedButton.icon(
-              onPressed: () async {
-                try {
-                  await ref.read(authServiceProvider)?.signOut();
-                } catch (error) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Could not sign out: $error')),
-                    );
-                  }
-                }
-              },
-              icon: const Icon(Icons.logout_rounded),
-              label: const Text('Sign out'),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -375,9 +657,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   void _openSongPreview(Song song) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => SongPreviewPage(song: song)));
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => SongPreviewPage(song: song)),
+    );
   }
 
   void _navigateToProfile() {
@@ -385,20 +667,166 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   void _navigateToAuth() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const AuthPage()),
+    );
+  }
+
+  Future<void> _showEditProfileSheet(dynamic profile) async {
+    final displayNameController = TextEditingController(
+      text: (profile?.displayName as String?) ?? '',
+    );
+    final bioController = TextEditingController(
+      text: (profile?.bio as String?) ?? '',
+    );
+    final regionController = TextEditingController(
+      text: (profile?.region as String?) ?? 'PH',
+    );
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF141722),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          22,
+          20,
+          22,
+          MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Edit Profile',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: displayNameController,
+              decoration: const InputDecoration(labelText: 'Display Name'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: bioController,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Bio'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: regionController,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Region Code (e.g. PH, US, JP)',
+              ),
+            ),
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: () => Navigator.pop(sheetContext, true),
+              child: const Text('Save Changes'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved == true && mounted) {
+      try {
+        await ref.read(userProfileNotifierProvider.notifier).updateProfile(
+              displayName: displayNameController.text.trim(),
+              bio: bioController.text.trim(),
+              region: regionController.text.trim().toUpperCase(),
+            );
+        ref.invalidate(currentUserProfileProvider);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Profile updated!')),
+          );
+        }
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not update profile: $error')),
+          );
+        }
+      }
+    }
+
+    displayNameController.dispose();
+    bioController.dispose();
+    regionController.dispose();
   }
 }
 
-// ============================================
-// UI Components (extracted from original main.dart)
-// ============================================
+class _LatencyCalibrationCard extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final offsetMs = ref.watch(latencyOffsetProvider).asData?.value ?? 0;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF141722),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF2D3345)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'MIC LATENCY CALIBRATION',
+                style: TextStyle(
+                  fontSize: 11,
+                  letterSpacing: 1.2,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF969BAA),
+                ),
+              ),
+              Text(
+                '${offsetMs >= 0 ? '+' : ''}$offsetMs ms',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF9B7BFF),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Adjust if Bluetooth earbuds or speakers cause timing delay.',
+            style: TextStyle(fontSize: 12, color: Color(0xFF969BAA)),
+          ),
+          Slider(
+            value: offsetMs.toDouble(),
+            min: -250,
+            max: 250,
+            divisions: 50,
+            activeColor: const Color(0xFF9B7BFF),
+            onChanged: (value) {
+              ref.read(latencyOffsetProvider.notifier).setOffset(value.round());
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.isAuthenticated, required this.onProfileTap});
+  const _TopBar({
+    required this.onSearchTap,
+    required this.onProfileTap,
+  });
 
-  final bool isAuthenticated;
+  final VoidCallback onSearchTap;
   final VoidCallback onProfileTap;
 
   @override
@@ -424,12 +852,11 @@ class _TopBar extends StatelessWidget {
           style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
         ),
         const Spacer(),
-        if (isAuthenticated)
-          IconButton(
-            tooltip: 'Search songs',
-            onPressed: () {},
-            icon: const Icon(Icons.search_rounded),
-          ),
+        IconButton(
+          tooltip: 'Search songs',
+          onPressed: onSearchTap,
+          icon: const Icon(Icons.search_rounded),
+        ),
         const SizedBox(width: 5),
         CircleAvatar(
           radius: 19,
@@ -447,22 +874,111 @@ class _TopBar extends StatelessWidget {
   }
 }
 
+class _ModeCard extends StatelessWidget {
+  const _ModeCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFF141722),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: color.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: color, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF969BAA),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SearchField extends StatelessWidget {
-  const _SearchField({required this.controller, required this.onChanged});
+  const _SearchField({
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+    required this.onClear,
+  });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      focusNode: focusNode,
       onChanged: onChanged,
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         hintText: 'Search songs or artists',
         hintStyle: const TextStyle(color: Color(0xFF969BAA)),
         prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF969BAA)),
+        suffixIcon: controller.text.isNotEmpty
+            ? IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close_rounded, color: Color(0xFF969BAA)),
+                onPressed: onClear,
+              )
+            : null,
         filled: true,
         fillColor: const Color(0xFF141722),
         contentPadding: const EdgeInsets.symmetric(vertical: 15),
@@ -514,10 +1030,10 @@ class _FeaturedCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    const Row(
                       children: [
-                        const _LabelPill(label: 'TODAY\'S SPOTLIGHT'),
-                        const Spacer(),
+                        _LabelPill(label: "TODAY'S SPOTLIGHT"),
+                        Spacer(),
                       ],
                     ),
                     const Spacer(),
@@ -539,7 +1055,7 @@ class _FeaturedCard extends StatelessWidget {
                     FilledButton.icon(
                       onPressed: onTap,
                       icon: const Icon(Icons.mic_rounded, size: 18),
-                      label: const Text('Preview song'),
+                      label: const Text('Sing or preview'),
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFFB8F28B),
                         foregroundColor: const Color(0xFF182012),
@@ -583,9 +1099,14 @@ class _LabelPill extends StatelessWidget {
 }
 
 class _SongTile extends StatelessWidget {
-  const _SongTile({required this.song, required this.onTap});
+  const _SongTile({
+    required this.song,
+    required this.isFavorite,
+    required this.onTap,
+  });
 
   final Song song;
+  final bool isFavorite;
   final VoidCallback onTap;
 
   @override
@@ -625,6 +1146,15 @@ class _SongTile extends StatelessWidget {
                   ],
                 ),
               ),
+              if (isFavorite)
+                const Padding(
+                  padding: EdgeInsets.only(right: 6),
+                  child: Icon(
+                    Icons.favorite_rounded,
+                    size: 18,
+                    color: Color(0xFFFF6B81),
+                  ),
+                ),
               Icon(
                 Icons.chevron_right_rounded,
                 color: Colors.white.withValues(alpha: 0.5),
@@ -797,122 +1327,8 @@ class _LoadError extends StatelessWidget {
   }
 }
 
-class _RankSummaryCard extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF9B7BFF), Color(0xFF7A5DD6)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        children: [
-          const Text(
-            'CURRENT RANK',
-            style: TextStyle(
-              fontSize: 11,
-              letterSpacing: 1.5,
-              fontWeight: FontWeight.w700,
-              color: Colors.white70,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF6B8E5C), Color(0xFF4A6B3D)],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Center(
-                  child: Text(
-                    'CRK',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Croak III',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '1,000 MMR • 0/5 Placement',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Colors.white.withValues(alpha: 0.8),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SeasonInfoCard extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF141722),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF2D3345)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'SEASON 1: GENESIS',
-            style: TextStyle(
-              fontSize: 11,
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF969BAA),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(child: _SeasonStat('Time Left', '45 days')),
-              Expanded(child: _SeasonStat('Your Rank', '#1,234')),
-              Expanded(child: _SeasonStat('Peak', 'Hum I')),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SeasonStat extends StatelessWidget {
-  const _SeasonStat(this.label, this.value);
+class _ProfileStat extends StatelessWidget {
+  const _ProfileStat(this.label, this.value);
 
   final String label;
   final String value;
@@ -920,78 +1336,11 @@ class _SeasonStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
           value,
           style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11, color: Color(0xFF969BAA)),
-        ),
-      ],
-    );
-  }
-}
-
-class _QuickStatsCard extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF141722),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF2D3345)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'THIS SEASON',
-            style: TextStyle(
-              fontSize: 11,
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF969BAA),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(child: _StatItem('Matches', '12', '7W / 5L')),
-              Expanded(child: _StatItem('Win Rate', '58%', '▲ 12%')),
-              Expanded(child: _StatItem('Avg Score', '87', '▲ 3')),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatItem extends StatelessWidget {
-  const _StatItem(this.label, this.value, this.detail);
-
-  final String label;
-  final String value;
-  final String detail;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 20,
+            fontSize: 22,
             fontWeight: FontWeight.w800,
             color: Colors.white,
           ),
@@ -999,17 +1348,7 @@ class _StatItem extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: Color(0xFF969BAA)),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          detail,
-          style: TextStyle(
-            fontSize: 10,
-            color: detail.startsWith('▲')
-                ? const Color(0xFF4CAF50)
-                : const Color(0xFFF44336),
-          ),
+          style: const TextStyle(fontSize: 12, color: Color(0xFF969BAA)),
         ),
       ],
     );

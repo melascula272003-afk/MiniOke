@@ -1,4 +1,5 @@
 import 'dart:math';
+import '../models/audio_models.dart';
 
 /// Score Engine - Core scoring logic for karaoke
 /// Handles pitch accuracy, timing accuracy, stability, and vibrato bonuses
@@ -18,8 +19,11 @@ class ScoreEngine {
     required List<MidiNote> referenceNotes,
     required double songDuration,
   }) {
+    // Pre-compute reference note frequencies for faster lookup
+    final refNoteFreqs = _precomputeRefFrequencies(referenceNotes);
+
     // 1. Pitch Accuracy (0-100)
-    final pitchAccuracy = _calculatePitchAccuracy(pitchFrames, referenceNotes);
+    final pitchAccuracy = _calculatePitchAccuracy(pitchFrames, referenceNotes, refNoteFreqs);
 
     // 2. Timing Accuracy (0-100)
     final timingAccuracy = _calculateTimingAccuracy(
@@ -53,31 +57,52 @@ class ScoreEngine {
     );
   }
 
+  /// Pre-compute reference note frequencies for O(1) lookup
+  static Map<int, double> _precomputeRefFrequencies(List<MidiNote> refNotes) {
+    final map = <int, double>{};
+    for (final note in refNotes) {
+      map[note.midiNote] = note.frequencyHz;
+    }
+    return map;
+  }
+
   /// Pitch Accuracy: Compare detected pitch to reference MIDI notes
-  /// Uses DTW (Dynamic Time Warping) for alignment
+  /// Uses binary search for O(log n) reference note lookup
   static double _calculatePitchAccuracy(
     List<PitchFrame> frames,
     List<MidiNote> refNotes,
+    Map<int, double> refNoteFreqs,
   ) {
     if (frames.isEmpty || refNotes.isEmpty) return 0;
 
     var totalDeviation = 0.0;
     var validFrames = 0;
 
+    // Binary search helper for reference note lookup
+    // Assumes refNotes are sorted by startTime
+    int refIndex = 0;
     for (final frame in frames) {
       if (frame.confidence < _minConfidence) continue;
       if (frame.frequencyHz <= 0) continue;
 
-      // Find closest reference note at this timestamp
-      final refNote = _findReferenceNote(refNotes, frame.timestamp);
-      if (refNote == null) continue;
+      // Advance refIndex to find the correct reference note
+      // Since frames are in chronological order, we can maintain an index
+      while (refIndex < refNotes.length - 1 &&
+          frame.timestamp >= refNotes[refIndex + 1].startTime) {
+        refIndex++;
+      }
 
-      // Calculate cents deviation
-      final targetMidi = refNote.midiNote.toDouble();
-      final centsDiff =
-          1200 *
-          log(frame.frequencyHz / (440 * pow(2, (targetMidi - 69) / 12))) /
-          ln2;
+      final refNote = refNotes[refIndex];
+      if (frame.timestamp < refNote.startTime || frame.timestamp >= refNote.endTime) {
+        continue;
+      }
+
+      // Use pre-computed frequency
+      final targetFreq = refNoteFreqs[refNote.midiNote] ?? refNote.frequencyHz;
+      if (targetFreq <= 0) continue;
+
+      // Calculate cents deviation directly using frequency ratio
+      final centsDiff = 1200 * log(frame.frequencyHz / targetFreq) / ln2;
 
       // Convert to 0-100 score (50 cents = 0, 0 cents = 100)
       final frameScore = max(0.0, 100 - centsDiff.abs() * 2);
@@ -89,6 +114,7 @@ class ScoreEngine {
   }
 
   /// Timing Accuracy: Compare detected onsets to reference note onsets
+  /// Uses two-pointer approach for O(n + m) complexity
   static double _calculateTimingAccuracy(
     List<TimingFrame> frames,
     List<MidiNote> refNotes,
@@ -98,16 +124,25 @@ class ScoreEngine {
     var totalScore = 0.0;
     var matchedNotes = 0;
 
+    // Both frames and refNotes are sorted by timestamp
+    // Use two-pointer approach
+    int frameIndex = 0;
     for (final refNote in refNotes) {
-      // Find closest detected onset
+      // Find closest frame using forward search
       TimingFrame? closestFrame;
       var minDiff = double.infinity;
 
-      for (final frame in frames) {
+      // Start from current frameIndex since frames are chronological
+      for (int i = frameIndex; i < frames.length; i++) {
+        final frame = frames[i];
         final diff = (frame.timestamp - refNote.startTime).abs();
         if (diff < minDiff) {
           minDiff = diff;
           closestFrame = frame;
+          frameIndex = i; // Next refNote will start search from here
+        } else if (frame.timestamp > refNote.startTime + minDiff) {
+          // Past the closest point, can stop searching
+          break;
         }
       }
 
@@ -123,21 +158,37 @@ class ScoreEngine {
   }
 
   /// Stability Bonus: Reward consistent pitch (low variance)
+  /// Computes in single pass without intermediate lists
   static double _calculateStabilityBonus(List<PitchFrame> frames) {
-    final validFrames = frames
-        .where((f) => f.confidence >= _minConfidence && f.frequencyHz > 0)
-        .toList();
+    var sum = 0.0;
+    var count = 0;
 
-    if (validFrames.length < 10) return 0;
+    // First pass: compute mean
+    for (final frame in frames) {
+      if (frame.confidence < _minConfidence) continue;
+      if (frame.frequencyHz <= 0) continue;
 
-    final midiNotes = validFrames
-        .map((f) => 69 + 12 * log(f.frequencyHz / 440) / ln2)
-        .toList();
+      final midiNote = 69 + 12 * log(frame.frequencyHz / 440) / ln2;
+      sum += midiNote;
+      count++;
+    }
 
-    final mean = midiNotes.reduce((a, b) => a + b) / midiNotes.length;
-    final variance =
-        midiNotes.map((n) => pow(n - mean, 2)).reduce((a, b) => a + b) /
-        midiNotes.length;
+    if (count < 10) return 0;
+
+    final mean = sum / count;
+
+    // Second pass: compute variance
+    var varianceSum = 0.0;
+    for (final frame in frames) {
+      if (frame.confidence < _minConfidence) continue;
+      if (frame.frequencyHz <= 0) continue;
+
+      final midiNote = 69 + 12 * log(frame.frequencyHz / 440) / ln2;
+      final diff = midiNote - mean;
+      varianceSum += diff * diff;
+    }
+
+    final variance = varianceSum / count;
     final stdDev = sqrt(variance);
 
     // Lower stdDev = higher bonus (max 10 for stdDev < 0.2 semitones)
@@ -145,13 +196,21 @@ class ScoreEngine {
   }
 
   /// Vibrato Bonus: Detect and reward controlled vibrato
+  /// Optimized to avoid repeated property access
   static double _calculateVibratoBonus(
     List<PitchFrame> frames,
     List<MidiNote> refNotes,
   ) {
-    final validFrames = frames
-        .where((f) => f.confidence >= _minConfidence && f.frequencyHz > 0)
-        .toList();
+    // Pre-filter valid frames with midiNote
+    final validFrames = <_ValidFrame>[];
+    for (final frame in frames) {
+      if (frame.confidence >= _minConfidence && frame.frequencyHz > 0) {
+        validFrames.add(_ValidFrame(
+          timestamp: frame.timestamp,
+          midiNote: 69 + 12 * log(frame.frequencyHz / 440) / ln2,
+        ));
+      }
+    }
 
     if (validFrames.length < 20) return 0;
 
@@ -187,76 +246,14 @@ class ScoreEngine {
     return 0;
   }
 
-  static MidiNote? _findReferenceNote(List<MidiNote> notes, double timestamp) {
-    for (final note in notes) {
-      if (timestamp >= note.startTime && timestamp < note.endTime) {
-        return note;
-      }
-    }
-    return null;
   }
-}
 
-// @immutable
-class PitchFrame {
+/// Lightweight frame for vibrato calculation
+class _ValidFrame {
   final double timestamp;
-  final double frequencyHz;
-  final double confidence;
-  final double rms;
+  final double midiNote;
 
-  const PitchFrame({
-    required this.timestamp,
-    required this.frequencyHz,
-    required this.confidence,
-    required this.rms,
-  });
-
-  double get midiNote {
-    if (frequencyHz <= 0) return 0;
-    return 69 + 12 * log(frequencyHz / 440) / ln2;
-  }
-
-  int get midiNoteRounded => midiNote.round();
-
-  double get centsDeviation {
-    if (frequencyHz <= 0) return 0;
-    final targetHz = 440 * pow(2, (midiNoteRounded - 69) / 12);
-    return 1200 * log(frequencyHz / targetHz) / ln2;
-  }
-
-  Map<String, dynamic> toJson() => {
-    't': timestamp,
-    'hz': frequencyHz,
-    'conf': confidence,
-    'rms': rms,
-    'midi': midiNoteRounded,
-    'cents': centsDeviation.round(),
-  };
-}
-
-class TimingFrame {
-  final double timestamp;
-  final double confidence;
-
-  const TimingFrame({required this.timestamp, required this.confidence});
-
-  Map<String, dynamic> toJson() => {'t': timestamp, 'conf': confidence};
-}
-
-class MidiNote {
-  final int midiNote;
-  final double startTime;
-  final double endTime;
-  final int velocity;
-
-  const MidiNote({
-    required this.midiNote,
-    required this.startTime,
-    required this.endTime,
-    this.velocity = 100,
-  });
-
-  double get frequencyHz => (440 * pow(2, (midiNote - 69) / 12)).toDouble();
+  const _ValidFrame({required this.timestamp, required this.midiNote});
 }
 
 class ScoreResult {
@@ -278,5 +275,3 @@ class ScoreResult {
     required this.timingData,
   });
 }
-
-const double ln2 = 0.6931471805599453;

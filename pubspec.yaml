@@ -38,6 +38,7 @@ dependencies:
   collection: ^1.18.0
   equatable: ^3.0.0
   meta: ^1.12.0
+  crypto: ^3.0.3
 
   # UI
   flutter_animate: ^4.5.0

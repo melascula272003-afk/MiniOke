@@ -74,3 +74,75 @@ const sampleSongs = <Song>[
     difficulty: SongDifficulty.easy(),
   ),
 ];
+
+/// Built-in original practice lyrics keyed by song ID (0-cost offline karaoke).
+const Map<String, List<String>> sampleSongLyrics = {
+  'song-001': [
+    'Sa ilalim ng tahimik na gabi',
+    'Mga bituin ay kumikislap muli',
+    'Sabayan ang himig ng ating puso',
+    'Awitin nang buo, huwag kang susuko',
+    'Liwanag sa dilim ay laging narito',
+    'Ikaw ang bituin sa gabing ito',
+  ],
+  'song-002': [
+    'Folding little wishes out of paper skies',
+    'Chasing every melody before it flies',
+    'Lift your voice up higher, let the chorus ring',
+    'Every quiet heartbeat has a song to sing',
+    'Dancing through the sunlight, clear and bright',
+    'Holding onto rhythm all through the night',
+  ],
+  'song-003': [
+    'Dahan-dahan lang sa paghakbang',
+    'Damhin ang bawat tono na dumaraan',
+    'Huminga nang malalim, sabay sa tugtog',
+    'Ang boses mo ang nagbibigay-sigla',
+    'Kahit saan mapadpad ang himig',
+    'Dahan-dahan, tayo ay aawit',
+  ],
+  'song-004': [
+    'Static humming softly on the midnight dial',
+    'Playing all our favorite tunes for miles and miles',
+    'Smooth and steady groove beneath the neon glow',
+    'Sing it from the soul and let the feeling flow',
+    'Late night frequencies calling out your name',
+    'Midnight radio, never sounds the same',
+  ],
+  'song-005': [
+    'Sand slips slowly through the golden hourglass',
+    'Echoes of the melodies that never pass',
+    'Turn the tempo up and reach the highest note',
+    'Every single lyric that we ever wrote',
+    'Shining in the amber light of yesterday',
+    'Sing until the shadows fade away',
+  ],
+  'song-006': [
+    'Sa bawat pag-uwi, may awit na naghihintay',
+    'Init ng tahanan, payapa at tunay',
+    'Sabay-sabay nating ibigay ang himig',
+    'Puno ng pag-asa ang bawat pag-ibig',
+    'Kahit malayo man ang lakbayin',
+    'Sa tahanan ng musika, tayo ay babalik',
+  ],
+};
+
+/// Timestamped `.lrc` lyrics for synchronized karaoke highlighting.
+const Map<String, String> sampleSongLrcLyrics = {
+  'song-001': '''
+[00:00.00]Sa ilalim ng tahimik na gabi
+[00:05.50]Mga bituin ay kumikislap muli
+[00:11.00]Sabayan ang himig ng ating puso
+[00:16.50]Awitin nang buo, huwag kang susuko
+[00:22.00]Liwanag sa dilim ay laging narito
+[00:27.50]Ikaw ang bituin sa gabing ito
+''',
+  'song-002': '''
+[00:00.00]Folding little wishes out of paper skies
+[00:05.00]Chasing every melody before it flies
+[00:10.00]Lift your voice up higher, let the chorus ring
+[00:15.00]Every quiet heartbeat has a song to sing
+[00:20.00]Dancing through the sunlight, clear and bright
+[00:25.00]Holding onto rhythm all through the night
+''',
+};

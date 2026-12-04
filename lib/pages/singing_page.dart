@@ -1,22 +1,36 @@
 import 'dart:async';
-import 'dart:math' show sin;
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:just_audio/just_audio.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
+import '../data/sample_songs.dart';
+import '../models/audio_models.dart';
 import '../models/room.dart';
 import '../models/song.dart';
-import '../providers/audio_provider.dart' hide PitchFrame;
+import '../providers/audio_provider.dart';
+import '../providers/auth_provider.dart';
+import '../services/local_storage_service.dart';
+import '../services/lrc_parser.dart';
+import '../services/midi_parser.dart';
+import '../services/reference_note_generator.dart';
 import '../services/score_engine.dart';
-import '../widgets/common/pitch_visualizer.dart';
+import '../services/supabase_service.dart';
 import '../widgets/common/lyrics_renderer.dart';
+import '../widgets/common/pitch_visualizer.dart';
 import 'results_page.dart';
 
 class SingingPage extends ConsumerStatefulWidget {
-  final Room room;
+  final Room? room;
   final Song song;
+  final String? backingAudioUrl;
 
-  const SingingPage({required this.room, required this.song, super.key});
+  const SingingPage({
+    this.room,
+    required this.song,
+    this.backingAudioUrl,
+    super.key,
+  });
 
   @override
   ConsumerState<SingingPage> createState() => _SingingPageState();
@@ -25,15 +39,20 @@ class SingingPage extends ConsumerStatefulWidget {
 class _SingingPageState extends ConsumerState<SingingPage>
     with TickerProviderStateMixin {
   YoutubePlayerController? _ytController;
+  AudioPlayer? _audioPlayer;
   Timer? _countdownTimer;
   Timer? _songTimer;
-  StreamSubscription<dynamic>? _pitchSubscription;
+  StreamSubscription<PitchFrame>? _pitchErrorSubscription;
+  final Stopwatch _stopwatch = Stopwatch();
+
   int _countdown = 3;
-  double _songProgress = 0.0;
+  double _elapsedSeconds = 0.0;
   bool _isCountdown = true;
+  bool _isMicActive = false;
   bool _hasSubmittedScore = false;
   late AnimationController _pulseController;
-  final List<PitchFrame> _pitchFrames = [];
+  late List<MidiNote> _referenceNotes;
+  late List<LyricLine> _syncedLyrics;
 
   @override
   void initState() {
@@ -43,12 +62,59 @@ class _SingingPageState extends ConsumerState<SingingPage>
       vsync: this,
     )..repeat(reverse: true);
 
-    _initYoutubePlayer();
+    final duration = widget.song.durationSeconds > 0
+        ? widget.song.durationSeconds.toDouble()
+        : 180.0;
+    _referenceNotes = ReferenceNoteGenerator.generateForSong(
+      song: widget.song,
+      duration: duration,
+    );
+
+    final lrcRaw = sampleSongLrcLyrics[widget.song.id];
+    if (lrcRaw != null && lrcRaw.trim().isNotEmpty) {
+      _syncedLyrics = LrcParser.parse(lrcRaw);
+    } else {
+      final plainLines = sampleSongLyrics[widget.song.id] ??
+          [
+            '${widget.song.title} — ${widget.song.artist}',
+            'Sing along to the melody and follow the pitch guide',
+            'Keep your pitch steady in the green target zone',
+            'Tap Finish anytime to view your performance score',
+          ];
+      _syncedLyrics = LrcParser.fromPlainLines(
+        plainLines,
+        totalDuration: duration,
+      );
+    }
+
+    _initMediaPlayers();
+    unawaited(_loadMidiReferenceIfAvailable());
     _startCountdown();
   }
 
-  void _initYoutubePlayer() {
-    final videoId = _extractVideoId(widget.song.coverUrl ?? '');
+  Future<void> _loadMidiReferenceIfAvailable() async {
+    if (!widget.song.hasMidiRef) return;
+    final supabaseService = ref.read(supabaseServiceProvider);
+    if (!supabaseService.isConfigured) return;
+    try {
+      final url = supabaseService.getMidiPublicUrl(widget.song.midiRefPath!);
+      final response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+        final parsed = MidiParser.parse(response.bodyBytes);
+        if (parsed.isNotEmpty && mounted) {
+          setState(() => _referenceNotes = parsed);
+        }
+      }
+    } catch (_) {
+      // Keep generated fallback reference notes
+    }
+  }
+
+  void _initMediaPlayers() {
+    final coverOrUrl = widget.song.coverUrl ?? '';
+    final videoId = _extractVideoId(coverOrUrl);
     if (videoId != null) {
       _ytController = YoutubePlayerController.fromVideoId(
         videoId: videoId,
@@ -59,7 +125,23 @@ class _SingingPageState extends ConsumerState<SingingPage>
           enableCaption: false,
         ),
       );
+      return;
     }
+
+    final audioUrl = widget.backingAudioUrl ??
+        (_isDirectAudioUrl(coverOrUrl) ? coverOrUrl : null);
+    if (audioUrl != null && audioUrl.isNotEmpty) {
+      _audioPlayer = AudioPlayer();
+      unawaited(_audioPlayer!.setUrl(audioUrl).catchError((_) => null));
+    }
+  }
+
+  bool _isDirectAudioUrl(String url) {
+    final lower = url.toLowerCase();
+    return lower.endsWith('.mp3') ||
+        lower.endsWith('.m4a') ||
+        lower.endsWith('.ogg') ||
+        lower.endsWith('.wav');
   }
 
   String? _extractVideoId(String url) {
@@ -85,13 +167,6 @@ class _SingingPageState extends ConsumerState<SingingPage>
   }
 
   Future<void> _startSong() async {
-    // On web, singing with real-time pitch scoring requires the mobile app
-    if (kIsWeb) {
-      if (!mounted) return;
-      await _showMobileAppRequiredDialog();
-      return;
-    }
-
     try {
       if (widget.song.durationSeconds <= 0) {
         throw StateError('This song does not have a valid duration.');
@@ -99,48 +174,63 @@ class _SingingPageState extends ConsumerState<SingingPage>
 
       final audioEngine = ref.read(audioEngineProvider);
       await audioEngine.initialize();
-      await audioEngine.startRecording();
-      if (!mounted) {
-        await audioEngine.stopRecording();
-        return;
-      }
 
-      _pitchSubscription = audioEngine.pitchStream.listen(
-        (audioFrame) {
-          if (mounted && !_isCountdown) {
-            setState(() {
-              _pitchFrames.add(
-                PitchFrame(
-                  timestamp: audioFrame.timestamp,
-                  frequencyHz: audioFrame.frequencyHz,
-                  confidence: audioFrame.confidence,
-                  rms: audioFrame.rms,
+      // Start microphone capture; if denied or unavailable, allow practice mode
+      try {
+        await audioEngine.startRecording();
+        if (!mounted) {
+          await audioEngine.stopRecording();
+          return;
+        }
+        setState(() => _isMicActive = true);
+
+        // Listen only for stream errors (PitchVisualizer consumes frames directly
+        // via pitchStreamProvider, avoiding 50fps full-page rebuilds).
+        _pitchErrorSubscription = audioEngine.pitchStream.listen(
+          null,
+          onError: (Object error) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Microphone pitch detection notice: $error'),
                 ),
               );
-            });
-          }
-        },
-        onError: (Object error) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Microphone pitch detection failed: $error'),
+            }
+          },
+        );
+      } catch (micError) {
+        if (mounted) {
+          setState(() => _isMicActive = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Mic unavailable ($micError). Continuing in lyric practice mode.',
               ),
-            );
-          }
-        },
-      );
+            ),
+          );
+        }
+      }
 
       await _ytController?.playVideo();
-      _songTimer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
+      if (_audioPlayer != null) {
+        unawaited(_audioPlayer!.play().catchError((_) {}));
+      }
+      _stopwatch
+        ..reset()
+        ..start();
+
+      // Update UI progress smoothly at 10Hz using real wall-clock Stopwatch
+      _songTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
         if (!mounted) return;
-        setState(() {
-          _songProgress += 0.05 / widget.song.durationSeconds;
-          if (_songProgress >= 1.0) {
-            _songTimer?.cancel();
-            _finishSong();
-          }
-        });
+        final elapsed = _stopwatch.elapsedMilliseconds / 1000.0;
+        if (elapsed >= widget.song.durationSeconds) {
+          _songTimer?.cancel();
+          _stopwatch.stop();
+          setState(() => _elapsedSeconds = widget.song.durationSeconds.toDouble());
+          _finishSong();
+        } else {
+          setState(() => _elapsedSeconds = elapsed);
+        }
       });
     } catch (error) {
       if (!mounted) return;
@@ -151,193 +241,188 @@ class _SingingPageState extends ConsumerState<SingingPage>
     }
   }
 
-  Future<void> _showMobileAppRequiredDialog() async {
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF141722),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          '🎤 Singing Requires Mobile App',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: const Text(
-          'Real-time pitch detection and live scoring are powered by native audio processing '
-          'that\'s only available in the MiniOke mobile app.\n\n'
-          'Download the app to sing, get scored, and compete with friends!',
-          style: TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).maybePop(); // Go back to previous page
-            },
-            child: const Text(
-              'Go Back',
-              style: TextStyle(color: Colors.white70),
-            ),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              // Could launch app store links here
-              Navigator.of(context).maybePop();
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF9B7BFF),
-            ),
-            child: const Text(
-              'Get Mobile App',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _finishSong() async {
     if (_hasSubmittedScore) return;
     _hasSubmittedScore = true;
 
+    _countdownTimer?.cancel();
+    _songTimer?.cancel();
+    _stopwatch.stop();
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Calculating your performance score...'),
+        duration: Duration(seconds: 15),
+      ),
+    );
+
     try {
-      await ref.read(audioEngineProvider).stopRecording();
-      await _pitchSubscription?.cancel();
+      final audioEngine = ref.read(audioEngineProvider);
+      if (audioEngine.isRecording) {
+        await audioEngine.stopRecording();
+      }
+      if (_audioPlayer != null) {
+        await _audioPlayer!.stop();
+      }
+      final rawPitchFrames = audioEngine.getRecordedPitchFrames();
+      await _pitchErrorSubscription?.cancel();
       if (!mounted) return;
+
+      // Apply user's saved mic latency offset (in seconds)
+      final latencyOffsetSec =
+          (ref.read(latencyOffsetProvider).asData?.value ?? 0) / 1000.0;
+      final pitchFrames = latencyOffsetSec == 0.0
+          ? rawPitchFrames
+          : rawPitchFrames
+              .map(
+                (f) => PitchFrame(
+                  timestamp:
+                      (f.timestamp + latencyOffsetSec).clamp(0.0, double.infinity),
+                  frequencyHz: f.frequencyHz,
+                  confidence: f.confidence,
+                  rms: f.rms,
+                ),
+              )
+              .toList(growable: false);
+
+      final duration = _elapsedSeconds > 1.0
+          ? _elapsedSeconds
+          : widget.song.durationSeconds.toDouble();
+      final timingFrames = _detectOnsets(pitchFrames);
+      final localResult = ScoreEngine.calculateScore(
+        pitchFrames: pitchFrames,
+        timingFrames: timingFrames,
+        referenceNotes: _referenceNotes,
+        songDuration: duration,
+      );
+
+      var finalScore = localResult.totalScore;
+      var breakdown = ScoreBreakdown(
+        pitchAccuracy: localResult.pitchAccuracy,
+        timingAccuracy: localResult.timingAccuracy,
+        stability: (localResult.stabilityBonus * 10).clamp(0, 100),
+        vibrato: (localResult.vibratoBonus * 20).clamp(0, 100),
+        total: localResult.totalScore,
+      );
+
+      final room = widget.room;
+      final supabaseService = ref.read(supabaseServiceProvider);
+      final currentUser = ref.read(currentUserProvider);
+      String? resolvedMatchId;
+
+      if (room != null && supabaseService.isConfigured && currentUser != null) {
+        if (room.isCompetitive) {
+          try {
+            final match = await supabaseService.getMatchByRoomId(room.id);
+            resolvedMatchId = match?.id;
+            if (resolvedMatchId != null) {
+              final validation = await supabaseService.validateScore(
+                matchId: resolvedMatchId,
+                pitchFrames: pitchFrames,
+                songId: widget.song.id,
+                difficulty:
+                    room.settings.extra['difficulty'] as String? ?? 'normal',
+                song: widget.song,
+                isCasual: false,
+              );
+              finalScore = validation.score;
+              breakdown = validation.breakdown;
+            }
+          } on ScoreValidationException catch (e) {
+            if (!mounted) return;
+            messenger.hideCurrentSnackBar();
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text('Score validation notice: ${e.message}'),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+          } catch (_) {
+            // Gracefully fall back to local score if Edge Function is not deployed
+          }
+        } else {
+          // Casual online room: persist to casual_scores
+          try {
+            await supabaseService.submitCasualScore(
+              roomId: room.id,
+              userId: currentUser.id,
+              songId: widget.song.id,
+              pitchAccuracy: breakdown.pitchAccuracy,
+              timingAccuracy: breakdown.timingAccuracy,
+              totalScore: finalScore,
+            );
+          } catch (_) {
+            // Non-blocking: local score still shown
+          }
+        }
+      }
+
+      // Always record session locally (0-cost offline history)
+      await ref.read(localSingHistoryProvider.notifier).record(
+            LocalSingSession(
+              songId: widget.song.id,
+              songTitle: widget.song.title,
+              songArtist: widget.song.artist,
+              score: finalScore,
+              pitchAccuracy: breakdown.pitchAccuracy,
+              timingAccuracy: breakdown.timingAccuracy,
+              stabilityBonus: breakdown.stability,
+              vibratoBonus: breakdown.vibrato,
+              mode: room == null
+                  ? 'solo'
+                  : room.isCompetitive
+                      ? 'competitive'
+                      : 'casual',
+              playedAt: DateTime.now(),
+            ),
+          );
+
+      if (!mounted) return;
+      messenger.hideCurrentSnackBar();
 
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
           builder: (_) => ResultsPage(
-            room: widget.room,
+            room: room,
             song: widget.song,
-            isWinner: false,
-            myScore: 0,
+            matchId: resolvedMatchId,
+            isWinner: room == null || !room.isCompetitive,
+            myScore: finalScore,
             opponentScore: 0,
-            scoreAvailable: false,
+            breakdown: breakdown,
+            scoreAvailable: true,
           ),
         ),
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
         SnackBar(content: Text('Could not finish singing session: $error')),
       );
       Navigator.of(context).maybePop();
     }
   }
 
-  /// Generate reference MIDI notes based on song metadata
-  /// In production, this would load from a MIDI file or pre-generated reference
-  // ignore: unused_element
-  List<MidiNote> _generateReferenceNotes() {
-    final notes = <MidiNote>[];
-    final duration = widget.song.durationSeconds.toDouble();
-
-    // For now, generate a simple chromatic scale based on song's genre/BPM
-    // In production, load actual MIDI reference from Supabase Storage
-    final estimatedKey = _estimateKeyFromSong(widget.song);
-    final baseMidi = _keyToMidi(estimatedKey);
-
-    // Generate notes every ~0.5 seconds (typical syllable rate)
-    for (double t = 0; t < duration; t += 0.5) {
-      // Vary notes around the key for a realistic melody
-      final variation = sin(t * 7.3) * 5; // ±5 semitones
-      final midiNote = (baseMidi + variation.round())
-          .clamp(48, 84)
-          .toInt(); // C3 to C6
-      notes.add(
-        MidiNote(
-          midiNote: midiNote,
-          startTime: t,
-          endTime: (t + 0.4).clamp(0, duration),
-          velocity: 100,
-        ),
-      );
-    }
-
-    return notes;
-  }
-
-  String _estimateKeyFromSong(Song song) {
-    // Simple heuristic: map genre/BPM to likely key
-    // In production, use actual song analysis or MIDI data
-    if (song.bpm != null && song.bpm! > 140) return 'G'; // Upbeat → G major
-    if (song.bpm != null && song.bpm! < 80) return 'Am'; // Slow → A minor
-    switch (song.genre.toLowerCase()) {
-      case 'pop':
-        return 'C';
-      case 'rock':
-        return 'E';
-      case 'r&b':
-        return 'Db';
-      case 'ballad':
-        return 'F';
-      case 'edm':
-        return 'G';
-      case 'hip hop':
-        return 'Dm';
-      case 'k-pop':
-        return 'A';
-      case 'j-pop':
-        return 'Bb';
-      default:
-        return 'C';
-    }
-  }
-
-  int _keyToMidi(String key) {
-    // Simple mapping: C=60, C#=61, D=62, etc. (Middle C = 60)
-    const keyMap = {
-      'C': 60,
-      'C#': 61,
-      'Db': 61,
-      'D': 62,
-      'D#': 63,
-      'Eb': 63,
-      'E': 64,
-      'F': 65,
-      'F#': 66,
-      'Gb': 66,
-      'G': 67,
-      'G#': 68,
-      'Ab': 68,
-      'A': 69,
-      'A#': 70,
-      'Bb': 70,
-      'B': 71,
-      'Am': 57,
-      'Bm': 59,
-      'Cm': 48,
-      'Dm': 50,
-      'Em': 52,
-      'Fm': 53,
-      'Gm': 55,
-    };
-    return keyMap[key] ?? 60;
-  }
-
-  /// Simple onset detection from RMS energy
-  // ignore: unused_element
+  /// Onset detection from RMS energy peaks (timestamps already in seconds).
   List<TimingFrame> _detectOnsets(List<PitchFrame> frames) {
     final onsets = <TimingFrame>[];
-    if (frames.length < 10) return onsets;
+    if (frames.length < 5) return onsets;
 
-    // Calculate RMS energy
     final rmsValues = frames.map((f) => f.rms).toList();
     final avgRms = rmsValues.reduce((a, b) => a + b) / rmsValues.length;
-    final threshold = avgRms * 1.5;
+    final threshold = avgRms * 1.4;
+    if (threshold <= 0) return onsets;
 
-    for (int i = 1; i < frames.length - 1; i++) {
+    for (var i = 1; i < frames.length - 1; i++) {
       if (rmsValues[i] > threshold &&
           rmsValues[i] > rmsValues[i - 1] &&
           rmsValues[i] > rmsValues[i + 1]) {
         onsets.add(
           TimingFrame(
-            timestamp: frames[i].timestamp / 1000.0,
+            timestamp: frames[i].timestamp,
             confidence: (rmsValues[i] / threshold).clamp(0.0, 1.0),
           ),
         );
@@ -351,23 +436,35 @@ class _SingingPageState extends ConsumerState<SingingPage>
   void dispose() {
     _countdownTimer?.cancel();
     _songTimer?.cancel();
-    _pitchSubscription?.cancel();
-    if (ref.read(audioEngineProvider).isRecording) {
-      unawaited(ref.read(audioEngineProvider).stopRecording());
+    _stopwatch.stop();
+    _pitchErrorSubscription?.cancel();
+    final engine = ref.read(audioEngineProvider);
+    if (engine.isRecording) {
+      unawaited(engine.stopRecording());
     }
     _pulseController.dispose();
     _ytController?.close();
+    unawaited(_audioPlayer?.dispose());
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final totalDuration = widget.song.durationSeconds > 0
+        ? widget.song.durationSeconds.toDouble()
+        : 180.0;
+    final progress = (_elapsedSeconds / totalDuration).clamp(0.0, 1.0);
+    final targetNote = ReferenceNoteGenerator.findTargetNote(
+      _referenceNotes,
+      _elapsedSeconds,
+    );
+
     return Scaffold(
       backgroundColor: const Color(0xFF0A0C14),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // YouTube Video Background
+          // Background: YouTube video or song cover gradient
           if (_ytController != null)
             Positioned.fill(
               child: YoutubePlayer(
@@ -389,42 +486,73 @@ class _SingingPageState extends ConsumerState<SingingPage>
               ),
             ),
 
-          // Dark Overlay
+          // Dark readability overlay
           Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Colors.black.withValues(alpha: 0.3),
-                  Colors.black.withValues(alpha: 0.8),
+                  Colors.black.withValues(alpha: 0.35),
+                  Colors.black.withValues(alpha: 0.85),
                 ],
               ),
             ),
           ),
 
-          // Content
+          // Foreground UI
           SafeArea(
             child: Column(
               children: [
                 // Top Bar
                 Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        widget.room.code,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white70,
+                      IconButton(
+                        tooltip: 'Exit singing',
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: Colors.white,
+                        ),
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.song.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                            Text(
+                              widget.room != null
+                                  ? 'Room ${widget.room!.code} · ${widget.song.artist}'
+                                  : 'Solo Practice · ${widget.song.artist}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       Text(
-                        widget.song.durationLabel,
+                        '${_formatTime(_elapsedSeconds.floor())} / ${widget.song.durationLabel}',
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: Colors.white70,
                         ),
@@ -436,21 +564,27 @@ class _SingingPageState extends ConsumerState<SingingPage>
                 const Spacer(),
 
                 // Countdown or Progress
-                if (_isCountdown) _buildCountdown() else _buildProgressBar(),
+                if (_isCountdown)
+                  _buildCountdown()
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: _buildProgressBar(progress),
+                  ),
 
                 const SizedBox(height: 24),
 
-                // Pitch Visualizer (connected to real pitch stream)
-                const PitchVisualizer(),
+                // Live Pitch Visualizer with dynamic target note guide
+                PitchVisualizer(targetMidiNote: targetNote?.midiNote),
 
                 const SizedBox(height: 24),
 
-                // Lyrics
+                // Synced Karaoke Lyrics
                 SizedBox(
                   height: 120,
-                  child: LyricsRenderer(
-                    lyrics: _getMockLyrics(),
-                    currentTime: _songProgress * widget.song.durationSeconds,
+                  child: KaraokeLyricsRenderer(
+                    lines: _syncedLyrics,
+                    currentTime: _elapsedSeconds,
                   ),
                 ),
 
@@ -461,7 +595,28 @@ class _SingingPageState extends ConsumerState<SingingPage>
                   padding: const EdgeInsets.all(24),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    children: [_MicButton(isActive: !_isCountdown)],
+                    children: [
+                      _MicButton(isActive: !_isCountdown && _isMicActive),
+                      if (!_isCountdown) ...[
+                        const SizedBox(width: 20),
+                        FilledButton.icon(
+                          onPressed: _hasSubmittedScore ? null : _finishSong,
+                          icon: const Icon(Icons.check_rounded),
+                          label: const Text('Finish & Score'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF9B7BFF),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 16,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
@@ -470,6 +625,12 @@ class _SingingPageState extends ConsumerState<SingingPage>
         ],
       ),
     );
+  }
+
+  String _formatTime(int totalSeconds) {
+    final m = totalSeconds ~/ 60;
+    final s = totalSeconds % 60;
+    return '$m:${s.toString().padLeft(2, '0')}';
   }
 
   Widget _buildCountdown() {
@@ -498,11 +659,11 @@ class _SingingPageState extends ConsumerState<SingingPage>
     );
   }
 
-  Widget _buildProgressBar() {
+  Widget _buildProgressBar(double progress) {
     return Column(
       children: [
         LinearProgressIndicator(
-          value: _songProgress,
+          value: progress,
           backgroundColor: const Color(0xFF141722),
           valueColor: const AlwaysStoppedAnimation(Color(0xFF9B7BFF)),
           minHeight: 6,
@@ -510,7 +671,7 @@ class _SingingPageState extends ConsumerState<SingingPage>
         ),
         const SizedBox(height: 8),
         Text(
-          '${(_songProgress * 100).toInt()}%',
+          '${(progress * 100).toInt()}%',
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -519,17 +680,6 @@ class _SingingPageState extends ConsumerState<SingingPage>
         ),
       ],
     );
-  }
-
-  List<String> _getMockLyrics() {
-    return [
-      'Verse 1: Walking down the street',
-      'Feeling the rhythm in my feet',
-      'Chorus: Sing it loud, sing it proud',
-      'Let the music take you higher',
-      'Verse 2: Every note a memory',
-      'Harmony in perfect symmetry',
-    ];
   }
 }
 
@@ -542,8 +692,8 @@ class _MicButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
-      width: 80,
-      height: 80,
+      width: 72,
+      height: 72,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: isActive
@@ -557,15 +707,15 @@ class _MicButton extends StatelessWidget {
             ? [
                 BoxShadow(
                   color: const Color(0xFF4CAF50).withValues(alpha: 0.4),
-                  blurRadius: 30,
-                  spreadRadius: 5,
+                  blurRadius: 24,
+                  spreadRadius: 4,
                 ),
               ]
             : [],
       ),
       child: Icon(
-        Icons.mic_rounded,
-        size: 32,
+        isActive ? Icons.mic_rounded : Icons.mic_off_rounded,
+        size: 30,
         color: isActive ? Colors.white : Colors.white38,
       ),
     );

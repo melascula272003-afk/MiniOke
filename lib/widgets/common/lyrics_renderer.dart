@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-class LyricsRenderer extends StatelessWidget {
+class LyricsRenderer extends StatefulWidget {
   final List<String> lyrics;
   final double currentTime;
 
@@ -11,42 +11,85 @@ class LyricsRenderer extends StatelessWidget {
   });
 
   @override
+  State<LyricsRenderer> createState() => _LyricsRendererState();
+}
+
+class _LyricsRendererState extends State<LyricsRenderer> {
+  late final ScrollController _scrollController;
+  int _lastCurrentLineIndex = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController = ScrollController();
+  }
+
+  @override
+  void didUpdateWidget(covariant LyricsRenderer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final currentLineIndex = _calculateCurrentLineIndex(widget.currentTime);
+    if (currentLineIndex != _lastCurrentLineIndex) {
+      _lastCurrentLineIndex = currentLineIndex;
+      _scrollToCurrentLine(currentLineIndex);
+    }
+  }
+
+  int _calculateCurrentLineIndex(double currentTime) {
+    if (widget.lyrics.isEmpty) return 0;
+    return (currentTime / 5).floor().clamp(0, widget.lyrics.length - 1);
+  }
+
+  void _scrollToCurrentLine(int lineIndex) {
+    if (!_scrollController.hasClients) return;
+    final targetOffset = (lineIndex - 1) * 40.0;
+    if (targetOffset > 0) {
+      _scrollController.animateTo(
+        targetOffset,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // Simple implementation - shows current and next lines
-    final currentLineIndex = (currentTime / 5).floor().clamp(
-      0,
-      lyrics.length - 1,
-    );
+    final currentLineIndex = _calculateCurrentLineIndex(widget.currentTime);
 
-    return ListView.builder(
-      controller: ScrollController(
-        initialScrollOffset: (currentLineIndex - 1) * 40.0,
-      ),
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: lyrics.length,
-      itemBuilder: (context, index) {
-        final isCurrent = index == currentLineIndex;
-        final isNext = index == currentLineIndex + 1;
+    return RepaintBoundary(
+      child: ListView.builder(
+        controller: _scrollController,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: widget.lyrics.length,
+        itemBuilder: (context, index) {
+          final isCurrent = index == currentLineIndex;
+          final isNext = index == currentLineIndex + 1;
 
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 24),
-          child: Text(
-            lyrics[index],
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: isCurrent ? 22 : 16,
-              fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w400,
-              color: isCurrent
-                  ? Colors.white
-                  : isNext
-                  ? Colors.white.withValues(alpha: 0.6)
-                  : Colors.white.withValues(alpha: 0.3),
-              height: 1.3,
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 24),
+            child: Text(
+              widget.lyrics[index],
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: isCurrent ? 22 : 16,
+                fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w400,
+                color: isCurrent
+                    ? Colors.white
+                    : isNext
+                    ? Colors.white.withValues(alpha: 0.6)
+                    : Colors.white.withValues(alpha: 0.3),
+                height: 1.3,
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -65,51 +108,82 @@ class KaraokeLyricsRenderer extends StatefulWidget {
   State<KaraokeLyricsRenderer> createState() => _KaraokeLyricsRendererState();
 }
 
-class _KaraokeLyricsRendererState extends State<KaraokeLyricsRenderer>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+class _KaraokeLyricsRendererState extends State<KaraokeLyricsRenderer> {
+  late final ScrollController _scrollController;
+  int _lastActiveIndex = -1;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 300),
-      vsync: this,
-    );
+    _scrollController = ScrollController();
+  }
+
+  @override
+  void didUpdateWidget(covariant KaraokeLyricsRenderer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final activeIndex = _findActiveIndex();
+    if (activeIndex != _lastActiveIndex && activeIndex >= 0) {
+      _lastActiveIndex = activeIndex;
+      if (_scrollController.hasClients) {
+        final target = ((activeIndex - 1) * 44.0).clamp(
+          0.0,
+          _scrollController.position.maxScrollExtent,
+        );
+        _scrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    }
+  }
+
+  int _findActiveIndex() {
+    for (var i = 0; i < widget.lines.length; i++) {
+      if (widget.currentTime >= widget.lines[i].startTime &&
+          widget.currentTime < widget.lines[i].endTime) {
+        return i;
+      }
+    }
+    return -1;
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: widget.lines.length,
-      itemBuilder: (context, index) {
-        final line = widget.lines[index];
-        final progress = _calculateLineProgress(line);
+    return RepaintBoundary(
+      child: ListView.builder(
+        controller: _scrollController,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: widget.lines.length,
+        itemBuilder: (context, index) {
+          final line = widget.lines[index];
+          final progress = _calculateLineProgress(line);
 
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 24),
-          child: _KaraokeLine(
-            text: line.text,
-            progress: progress.clamp(0.0, 1.0),
-            isActive: progress > 0 && progress < 1,
-          ),
-        );
-      },
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 24),
+            child: _KaraokeLine(
+              text: line.text,
+              progress: progress.clamp(0.0, 1.0),
+              isActive: progress > 0 && progress < 1,
+            ),
+          );
+        },
+      ),
     );
   }
 
   double _calculateLineProgress(LyricLine line) {
     if (widget.currentTime < line.startTime) return 0.0;
-    if (widget.currentTime > line.endTime) return 1.0;
-    return (widget.currentTime - line.startTime) /
-        (line.endTime - line.startTime);
+    if (widget.currentTime >= line.endTime) return 1.0;
+    final duration = line.endTime - line.startTime;
+    if (duration <= 0) return 1.0;
+    return (widget.currentTime - line.startTime) / duration;
   }
 }
 
@@ -138,39 +212,41 @@ class _KaraokeLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        // Background text
-        Text(
-          text,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-            color: Colors.white.withValues(alpha: isActive ? 0.3 : 0.15),
-            height: 1.3,
-          ),
-        ),
-        // Progress text
-        if (isActive)
-          ShaderMask(
-            shaderCallback: (bounds) => LinearGradient(
-              colors: [const Color(0xFF9B7BFF), const Color(0xFFB8F28B)],
-              stops: [0.0, progress],
-            ).createShader(bounds),
-            blendMode: BlendMode.srcIn,
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-                height: 1.3,
-              ),
+    return RepaintBoundary(
+      child: Stack(
+        children: [
+          // Background text
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
+              color: Colors.white.withValues(alpha: isActive ? 0.3 : 0.15),
+              height: 1.3,
             ),
           ),
-      ],
+          // Progress text
+          if (isActive)
+            ShaderMask(
+              shaderCallback: (bounds) => LinearGradient(
+                colors: [const Color(0xFF9B7BFF), const Color(0xFFB8F28B)],
+                stops: [0.0, progress],
+              ).createShader(bounds),
+              blendMode: BlendMode.srcIn,
+              child: Text(
+                text,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                  height: 1.3,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

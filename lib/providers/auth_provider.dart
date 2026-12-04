@@ -11,7 +11,9 @@ final authStateChangesProvider = StreamProvider<AuthState>((ref) {
 });
 
 final currentUserProvider = Provider<User?>((ref) {
-  return ref.watch(supabaseClientProvider)?.auth.currentUser;
+  final authState = ref.watch(authStateChangesProvider);
+  final client = ref.watch(supabaseClientProvider);
+  return authState.asData?.value.session?.user ?? client?.auth.currentUser;
 });
 
 final authServiceProvider = Provider<AuthService?>((ref) {

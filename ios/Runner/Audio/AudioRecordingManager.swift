@@ -11,7 +11,7 @@ class AudioRecordingManager {
     private let audioEngine = AVAudioEngine()
 
     // Pitch detection
-    private let yinDetector: YinPitchDetector
+    private var yinDetector: YinPitchDetector
 
     // State
     private var isRecording = false
@@ -69,9 +69,17 @@ class AudioRecordingManager {
         try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetooth])
         try session.setActive(true)
 
-        // Get input node
+        // Get input node and match hardware sample rate (typically 48kHz on iOS)
         let inputNode = audioEngine.inputNode
         recordingFormat = inputNode.outputFormat(forBus: 0)
+        let actualSampleRate = Int(recordingFormat?.sampleRate ?? sampleRate)
+        if actualSampleRate > 0 {
+            self.yinDetector = YinPitchDetector(
+                sampleRate: actualSampleRate,
+                bufferSize: bufferSize,
+                threshold: 0.15
+            )
+        }
 
         // Install tap on input node
         inputNode.installTap(onBus: 0, bufferSize: AVAudioFrameCount(bufferSize), format: recordingFormat) { [weak self] buffer, _ in

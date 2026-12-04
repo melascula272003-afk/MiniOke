@@ -132,9 +132,63 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                   : 'New to MiniOke? Create an account',
             ),
           ),
+          if (!_isSigningUp)
+            TextButton(
+              onPressed: _isSubmitting ? null : _showForgotPasswordDialog,
+              child: const Text(
+                'Forgot password?',
+                style: TextStyle(color: Color(0xFF969BAA)),
+              ),
+            ),
         ],
       ),
     );
+  }
+
+  Future<void> _showForgotPasswordDialog() async {
+    final resetController = TextEditingController(
+      text: _emailController.text.trim(),
+    );
+    final email = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF141722),
+        title: const Text('Reset password'),
+        content: TextField(
+          controller: resetController,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(labelText: 'Account email'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, resetController.text.trim()),
+            child: const Text('Send reset link'),
+          ),
+        ],
+      ),
+    );
+    resetController.dispose();
+
+    if (email == null || !email.contains('@') || !mounted) return;
+    try {
+      await ref.read(authServiceProvider)?.resetPassword(email);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Password reset email sent. Check your inbox.'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not send reset email: $error')),
+      );
+    }
   }
 
   Future<void> _submit() async {

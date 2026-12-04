@@ -1,0 +1,47 @@
+# MiniOke Supabase Configuration Template
+# Copy to supabase/config.toml and fill in your values
+# This file is for local development only - never commit real credentials
+
+[project]
+ref = "YOUR_PROJECT_REF"  # e.g., abcdefghijklmnop
+# org_id = "YOUR_ORG_ID"   # Optional: for multi-org accounts
+
+[api]
+enabled = true
+port = 54321
+
+[db]
+port = 54322
+shadow_port = 54323
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[inbucket]
+enabled = true
+port = 54324
+smtp_port = 54325
+pop_port = 54326
+
+[edge_functions]
+enabled = true
+port = 54327
+
+# Function-specific config (optional, for local testing)
+[functions.validate-score]
+verify_jwt = false
+import_map = "./functions/validate-score/import_map.json"
+
+[functions.matchmaking]
+verify_jwt = false
+import_map = "./functions/matchmaking/import_map.json"
+
+[functions.update-leaderboards]
+verify_jwt = false
+import_map = "./functions/update-leaderboards/import_map.json"
+
+# Storage buckets (created via CLI, not config)
+# [storage]
+# buckets = ["song-covers", "song-audio", "midi-refs"]

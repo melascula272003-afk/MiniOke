@@ -1,24 +1,36 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'dart:math';
-import '../models/song.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/match.dart';
+import '../models/rank.dart';
 import '../models/room.dart';
+import '../models/song.dart';
+import '../providers/auth_provider.dart';
+import '../providers/match_provider.dart';
+import '../providers/user_provider.dart';
+import '../services/supabase_service.dart';
+import '../widgets/common/rank_badge.dart';
+import 'singing_page.dart';
 
 class ResultsPage extends ConsumerStatefulWidget {
-  final Room room;
+  final Room? room;
   final Song song;
+  final String? matchId;
   final bool isWinner;
   final int myScore;
   final int opponentScore;
+  final ScoreBreakdown? breakdown;
   final bool scoreAvailable;
 
   const ResultsPage({
-    required this.room,
+    this.room,
     required this.song,
+    this.matchId,
     required this.isWinner,
     required this.myScore,
     required this.opponentScore,
+    this.breakdown,
     this.scoreAvailable = true,
     super.key,
   });
@@ -48,11 +60,47 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
 
   @override
   Widget build(BuildContext context) {
+    final currentUser = ref.watch(currentUserProvider);
+    final matchAsync = widget.matchId != null
+        ? ref.watch(matchStreamProvider(widget.matchId!))
+        : null;
+    final match = matchAsync?.asData?.value;
+    final matchScoresAsync = widget.matchId != null
+        ? ref.watch(matchScoresProvider(widget.matchId!))
+        : null;
+    final matchScores = matchScoresAsync?.asData?.value ?? const <Score>[];
+
+    final isCompetitive = widget.room?.isCompetitive ?? false;
+    final isSolo = widget.room == null || !isCompetitive;
+
+    var resolvedOpponentScore = widget.opponentScore;
+    if (match != null && currentUser != null && matchScores.isNotEmpty) {
+      final opponentId =
+          match.playerA == currentUser.id ? match.playerB : match.playerA;
+      final opponentMatches =
+          matchScores.where((s) => s.userId == opponentId).toList();
+      if (opponentMatches.isNotEmpty) {
+        resolvedOpponentScore = opponentMatches.last.totalScore;
+      }
+    }
+
+    final resolvedIsWinner = isSolo
+        ? widget.myScore >= 60
+        : (match != null && match.isFinished && currentUser != null)
+            ? match.winnerId == currentUser.id
+            : widget.isWinner;
+
+    final int? resolvedMmrDelta =
+        (match != null && currentUser != null)
+            ? (match.playerA == currentUser.id
+                ? match.mmrDeltaA
+                : match.mmrDeltaB)
+            : null;
+
     return Scaffold(
       backgroundColor: const Color(0xFF0A0C14),
       body: Stack(
         children: [
-          // Background
           Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -63,41 +111,51 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
             ),
           ),
 
-          // Confetti/Particles for winner
-          if (widget.scoreAvailable && widget.isWinner)
+          if (widget.scoreAvailable && resolvedIsWinner)
             _buildCelebrationEffect(),
 
-          // Content
           SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
                 children: [
                   const SizedBox(height: 20),
-
-                  // Result Header
-                  _buildResultHeader(),
-
+                  _buildResultHeader(
+                    isSolo: isSolo,
+                    isWinner: resolvedIsWinner,
+                    isWaitingOpponent:
+                        isCompetitive && match != null && !match.isFinished,
+                  ),
                   const SizedBox(height: 32),
 
-                  // Score Comparison
-                  if (widget.scoreAvailable) _buildScoreComparison(),
+                  if (widget.scoreAvailable)
+                    isSolo
+                        ? _ScoreCard(
+                            label: 'YOUR SCORE',
+                            score: widget.myScore,
+                            grade: _calculateGrade(widget.myScore),
+                            isWinner: resolvedIsWinner,
+                            isCurrentUser: true,
+                          ).animate().fadeIn(delay: 500.ms).slideY(begin: 0.2)
+                        : _buildScoreComparison(
+                            isWinner: resolvedIsWinner,
+                            opponentScore: resolvedOpponentScore,
+                          ),
 
                   if (widget.scoreAvailable) const SizedBox(height: 24),
 
-                  // Detailed Scores
                   if (widget.scoreAvailable) _buildDetailedScores(),
 
                   if (widget.scoreAvailable) const SizedBox(height: 24),
 
-                  // MMR Changes (if competitive)
-                  if (widget.scoreAvailable &&
-                      widget.room.type == RoomType.competitive())
-                    _buildMMRChanges(),
+                  if (widget.scoreAvailable && isCompetitive)
+                    _buildMMRChanges(
+                      mmrDelta: resolvedMmrDelta,
+                      isWinner: resolvedIsWinner,
+                    ),
 
                   if (widget.scoreAvailable) const SizedBox(height: 32),
 
-                  // Action Buttons
                   _buildActionButtons(),
                 ],
               ),
@@ -108,103 +166,99 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
     );
   }
 
-  Widget _buildResultHeader() {
+  Widget _buildResultHeader({
+    required bool isSolo,
+    required bool isWinner,
+    required bool isWaitingOpponent,
+  }) {
+    final title = !widget.scoreAvailable
+        ? 'PRACTICE COMPLETE'
+        : isSolo
+            ? 'PERFORMANCE COMPLETE'
+            : isWaitingOpponent
+                ? 'SCORE SUBMITTED'
+                : isWinner
+                    ? 'VICTORY!'
+                    : 'DEFEAT';
+
+    final subtitle = !widget.scoreAvailable
+        ? 'Session completed without scoring.'
+        : isSolo
+            ? (widget.myScore >= 80
+                ? 'Awesome vocals! Saved to your local history.'
+                : 'Nice practice! Saved to your local history.')
+            : isWaitingOpponent
+                ? 'Waiting for opponent to finish...'
+                : isWinner
+                    ? 'You crushed it!'
+                    : 'Good effort, keep practicing!';
+
+    final accentColor = !widget.scoreAvailable || isSolo || isWaitingOpponent
+        ? const Color(0xFF9B7BFF)
+        : isWinner
+            ? const Color(0xFFFFD700)
+            : const Color(0xFFF44336);
+
     return Column(
       children: [
-        // Trophy/Crown Animation
         AnimatedBuilder(
           animation: _celebrationController,
           builder: (context, child) {
             return Transform.scale(
               scale: 0.8 + _celebrationController.value * 0.2,
               child: Container(
-                width: 100,
-                height: 100,
+                width: 96,
+                height: 96,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
-                    colors: widget.isWinner
+                    colors: isWinner
                         ? [const Color(0xFFFFD700), const Color(0xFFFFA500)]
                         : [const Color(0xFF9B7BFF), const Color(0xFF7A5DD6)],
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color:
-                          (widget.isWinner
-                                  ? const Color(0xFFFFD700)
-                                  : const Color(0xFF9B7BFF))
-                              .withValues(alpha: 0.5),
-                      blurRadius: 30,
-                      spreadRadius: 5,
+                      color: accentColor.withValues(alpha: 0.45),
+                      blurRadius: 28,
+                      spreadRadius: 4,
                     ),
                   ],
                 ),
                 child: Icon(
-                  !widget.scoreAvailable
+                  isSolo
                       ? Icons.music_note_rounded
-                      : widget.isWinner
-                      ? Icons.emoji_events_rounded
-                      : Icons.sports_esports_rounded,
-                  size: 50,
+                      : isWinner
+                          ? Icons.emoji_events_rounded
+                          : Icons.sports_esports_rounded,
+                  size: 46,
                   color: Colors.white,
                 ),
               ),
             );
           },
         ).animate().scale(
-          delay: 200.ms,
-          duration: 600.ms,
-          curve: Curves.elasticOut,
-        ),
-
-        const SizedBox(height: 20),
-
-        // Result Text
+              delay: 150.ms,
+              duration: 500.ms,
+              curve: Curves.elasticOut,
+            ),
+        const SizedBox(height: 18),
         Text(
-          !widget.scoreAvailable
-              ? 'PRACTICE COMPLETE'
-              : widget.isWinner
-              ? 'VICTORY!'
-              : 'DEFEAT',
+          title,
+          textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: widget.scoreAvailable ? 36 : 26,
+            fontSize: isSolo ? 26 : 34,
             fontWeight: FontWeight.w800,
-            color: !widget.scoreAvailable
-                ? const Color(0xFF9B7BFF)
-                : widget.isWinner
-                ? const Color(0xFFFFD700)
-                : const Color(0xFFF44336),
-            letterSpacing: 2,
-            shadows: [
-              Shadow(
-                blurRadius: 20,
-                color:
-                    (!widget.scoreAvailable
-                            ? const Color(0xFF9B7BFF)
-                            : widget.isWinner
-                            ? const Color(0xFFFFD700)
-                            : const Color(0xFFF44336))
-                        .withValues(alpha: 0.5),
-                offset: const Offset(0, 0),
-              ),
-            ],
+            color: accentColor,
+            letterSpacing: 1.6,
           ),
-        ).animate().fadeIn(delay: 400.ms).slideY(begin: 0.3),
-
+        ).animate().fadeIn(delay: 300.ms).slideY(begin: 0.2),
         const SizedBox(height: 8),
-
         Text(
-          !widget.scoreAvailable
-              ? 'No verified MIDI reference is available, so this session was not scored.'
-              : widget.isWinner
-              ? 'You crushed it!'
-              : 'Good effort, keep practicing!',
-          style: const TextStyle(fontSize: 16, color: Color(0xFF969BAA)),
-        ).animate().fadeIn(delay: 500.ms),
-
+          subtitle,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 15, color: Color(0xFF969BAA)),
+        ).animate().fadeIn(delay: 400.ms),
         const SizedBox(height: 16),
-
-        // Song Info
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
@@ -217,30 +271,16 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child:
-                    widget.song.coverUrl != null &&
+                child: widget.song.coverUrl != null &&
                         widget.song.coverUrl!.isNotEmpty
                     ? Image.network(
                         widget.song.coverUrl!,
                         width: 40,
                         height: 40,
                         fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => _fallbackThumb(),
                       )
-                    : Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              widget.song.coverColorValue,
-                              widget.song.coverColorValue.withValues(
-                                alpha: 0.5,
-                              ),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
+                    : _fallbackThumb(),
               ),
               const SizedBox(width: 12),
               Column(
@@ -264,28 +304,44 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
               ),
             ],
           ),
-        ).animate().fadeIn(delay: 600.ms).slideY(begin: 0.2),
+        ).animate().fadeIn(delay: 500.ms).slideY(begin: 0.2),
       ],
     );
   }
 
-  Widget _buildScoreComparison() {
+  Widget _fallbackThumb() {
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            widget.song.coverColorValue,
+            widget.song.coverColorValue.withValues(alpha: 0.5),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Icon(Icons.music_note_rounded, color: Colors.white70, size: 20),
+    );
+  }
+
+  Widget _buildScoreComparison({
+    required bool isWinner,
+    required int opponentScore,
+  }) {
     return Row(
       children: [
-        // My Score
         Expanded(
           child: _ScoreCard(
             label: 'YOU',
             score: widget.myScore,
             grade: _calculateGrade(widget.myScore),
-            isWinner: widget.isWinner,
+            isWinner: isWinner,
             isCurrentUser: true,
           ),
         ),
-
         const SizedBox(width: 16),
-
-        // VS Divider
         Container(
           width: 50,
           height: 50,
@@ -306,24 +362,27 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
             ),
           ),
         ),
-
         const SizedBox(width: 16),
-
-        // Opponent Score
         Expanded(
           child: _ScoreCard(
             label: 'OPPONENT',
-            score: widget.opponentScore,
-            grade: _calculateGrade(widget.opponentScore),
-            isWinner: !widget.isWinner,
+            score: opponentScore,
+            grade: _calculateGrade(opponentScore),
+            isWinner: !isWinner,
             isCurrentUser: false,
           ),
         ),
       ],
-    ).animate().fadeIn(delay: 700.ms).slideY(begin: 0.3);
+    ).animate().fadeIn(delay: 600.ms).slideY(begin: 0.2);
   }
 
   Widget _buildDetailedScores() {
+    final b = widget.breakdown;
+    final pitchVal = (b?.pitchAccuracy ?? 0).round().clamp(0, 100);
+    final timingVal = (b?.timingAccuracy ?? 0).round().clamp(0, 100);
+    final stabilityVal = (b?.stability ?? 0).round().clamp(0, 100);
+    final vibratoVal = (b?.vibrato ?? 0).round().clamp(0, 100);
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -344,37 +403,40 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
             ),
           ),
           const SizedBox(height: 16),
-
           _ScoreBar(
             label: 'Pitch Accuracy',
-            value: 85,
+            value: pitchVal,
             color: const Color(0xFF4CAF50),
           ),
           const SizedBox(height: 12),
           _ScoreBar(
             label: 'Timing Accuracy',
-            value: 80,
+            value: timingVal,
             color: const Color(0xFF2196F3),
           ),
           const SizedBox(height: 12),
           _ScoreBar(
             label: 'Stability Bonus',
-            value: 50,
+            value: stabilityVal,
             color: const Color(0xFFFF9800),
           ),
           const SizedBox(height: 12),
           _ScoreBar(
             label: 'Vibrato Bonus',
-            value: 30,
+            value: vibratoVal,
             color: const Color(0xFF9B7BFF),
           ),
         ],
       ),
-    ).animate().fadeIn(delay: 900.ms).slideY(begin: 0.2);
+    ).animate().fadeIn(delay: 750.ms).slideY(begin: 0.2);
   }
 
-  Widget _buildMMRChanges() {
-    final mmrChange = widget.isWinner ? 25 : -15;
+  Widget _buildMMRChanges({required int? mmrDelta, required bool isWinner}) {
+    final rankAsync = ref.watch(currentUserRankProvider);
+    final rank = rankAsync.asData?.value;
+    final tier = rank?.tier ?? RankTier.croak();
+    final divisionLabel =
+        tier.hasDivisions ? ' ${rank?.divisionLabel ?? ''}' : '';
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -396,37 +458,17 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
             ),
           ),
           const SizedBox(height: 16),
-
           Row(
             children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF6B8E5C), Color(0xFF4A6B3D)],
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Center(
-                  child: Text(
-                    'CRK',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
+              RankBadge(tier: tier, size: 56),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Croak III',
-                      style: TextStyle(
+                    Text(
+                      '${tier.name}$divisionLabel',
+                      style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
@@ -436,40 +478,15 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
                     Row(
                       children: [
                         Text(
-                          '${mmrChange > 0 ? '+' : ''}$mmrChange MMR',
+                          mmrDelta != null
+                              ? '${mmrDelta >= 0 ? '+' : ''}$mmrDelta MMR'
+                              : '${rank?.mmr ?? 1000} MMR (updating...)',
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: mmrChange > 0
+                            color: (mmrDelta ?? 0) >= 0
                                 ? const Color(0xFF4CAF50)
                                 : const Color(0xFFF44336),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: mmrChange > 0
-                                ? const Color(
-                                    0xFF4CAF50,
-                                  ).withValues(alpha: 0.15)
-                                : const Color(
-                                    0xFFF44336,
-                                  ).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            mmrChange > 0 ? 'Rank Up!' : 'Rank Protected',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: mmrChange > 0
-                                  ? const Color(0xFF4CAF50)
-                                  : const Color(0xFFF44336),
-                            ),
                           ),
                         ),
                       ],
@@ -481,7 +498,7 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
           ),
         ],
       ),
-    ).animate().fadeIn(delay: 1100.ms).slideY(begin: 0.2);
+    ).animate().fadeIn(delay: 900.ms).slideY(begin: 0.2);
   }
 
   Widget _buildActionButtons() {
@@ -492,11 +509,18 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
           height: 56,
           child: FilledButton.icon(
             onPressed: () {
-              // Rematch
-              Navigator.pop(context);
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SingingPage(
+                    room: widget.room,
+                    song: widget.song,
+                  ),
+                ),
+              );
             },
             icon: const Icon(Icons.replay_rounded, size: 20),
-            label: const Text('REMATCH'),
+            label: const Text('SING AGAIN'),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFF9B7BFF),
               foregroundColor: Colors.white,
@@ -512,11 +536,10 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
           height: 56,
           child: OutlinedButton.icon(
             onPressed: () {
-              // Back to lobby
-              Navigator.pop(context);
+              Navigator.of(context).popUntil((route) => route.isFirst);
             },
             icon: const Icon(Icons.home_rounded, size: 20),
-            label: const Text('BACK TO LOBBY'),
+            label: const Text('BACK TO HOME'),
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.white,
               side: const BorderSide(color: Color(0xFF2D3345)),
@@ -527,7 +550,7 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
           ),
         ),
       ],
-    ).animate().fadeIn(delay: 1300.ms).slideY(begin: 0.2);
+    ).animate().fadeIn(delay: 1000.ms).slideY(begin: 0.2);
   }
 
   String _calculateGrade(int score) {
@@ -576,6 +599,7 @@ class _ScoreCard extends StatelessWidget {
     final gradeColor = _getGradeColor(grade);
 
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -709,12 +733,12 @@ class _CelebrationPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final particleCount = 50;
+    const particleCount = 50;
     for (var i = 0; i < particleCount; i++) {
       final seed = i * 137.5;
       final x = (seed * 100) % size.width;
       final yStart = size.height + 50;
-      final yEnd = -50;
+      const yEnd = -50.0;
       final y = yStart + (yEnd - yStart) * progress;
       final offset = sin(seed * 0.01 + progress * 10) * 100;
 
@@ -731,5 +755,6 @@ class _CelebrationPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _CelebrationPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }

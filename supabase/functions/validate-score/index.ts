@@ -10,11 +10,35 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
+// Rate limiting: 10 requests per minute per user
+const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
+const RATE_LIMIT_WINDOW_MS = 60_000; // 1 minute
+const RATE_LIMIT_MAX_REQUESTS = 10;
+
+function checkRateLimit(userId: string): { allowed: boolean; remaining: number; resetAt: number } {
+  const now = Date.now();
+  const entry = rateLimitStore.get(userId);
+
+  if (!entry || now > entry.resetAt) {
+    // Reset or create new window
+    rateLimitStore.set(userId, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return { allowed: true, remaining: RATE_LIMIT_MAX_REQUESTS - 1, resetAt: now + RATE_LIMIT_WINDOW_MS };
+  }
+
+  if (entry.count >= RATE_LIMIT_MAX_REQUESTS) {
+    return { allowed: false, remaining: 0, resetAt: entry.resetAt };
+  }
+
+  entry.count++;
+  return { allowed: true, remaining: RATE_LIMIT_MAX_REQUESTS - entry.count, resetAt: entry.resetAt };
+}
+
 interface ScoreValidationRequest {
   match_id: string;
   pitch_frames: PitchFrame[];
   song_id: string;
   difficulty: string;
+  is_casual?: boolean;
 }
 
 interface PitchFrame {
@@ -75,17 +99,68 @@ serve(async (req) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
+
+    // Rate limiting check
+    const rateLimit = checkRateLimit(user.id);
+    if (!rateLimit.allowed) {
+      return new Response(JSON.stringify({
+        error: 'Rate limit exceeded. Please wait before submitting another score.',
+        retryAfter: Math.ceil((rateLimit.resetAt - Date.now()) / 1000),
+      }), {
+        status: 429,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'application/json',
+          'Retry-After': Math.ceil((rateLimit.resetAt - Date.now()) / 1000).toString(),
+        },
+      });
+    }
+
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     // Parse request
     const body: ScoreValidationRequest = await req.json();
-    const { match_id, pitch_frames, song_id, difficulty } = body;
+    const { match_id, pitch_frames, song_id, difficulty, is_casual = false } = body;
     const user_id = user.id;
 
     // Validate required fields
     if (!match_id || !user_id || !pitch_frames || !song_id) {
       return new Response(JSON.stringify({ error: 'Missing required fields' }), {
         status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Get song metadata for target notes
+    const { data: song } = await supabase
+      .from('songs')
+      .select('bpm, difficulty, midi_ref_path')
+      .eq('id', song_id)
+      .maybeSingle();
+
+    // Support casual rooms without requiring a competitive match row
+    if (is_casual) {
+      const breakdown = calculateScore(pitch_frames, song, difficulty);
+      const totalScore = Math.round(
+        breakdown.pitch_accuracy * 0.55 +
+        breakdown.timing_accuracy * 0.30 +
+        breakdown.stability * 0.10 +
+        breakdown.vibrato * 0.05
+      );
+      await supabase.from('casual_scores').insert({
+        room_id: match_id,
+        user_id,
+        song_id,
+        pitch_accuracy: breakdown.pitch_accuracy,
+        timing_accuracy: breakdown.timing_accuracy,
+        total_score: totalScore,
+        pitch_data: pitch_frames,
+      });
+      return new Response(JSON.stringify({
+        valid: true,
+        score: totalScore,
+        breakdown: { ...breakdown, total: totalScore },
+      }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
@@ -117,13 +192,6 @@ serve(async (req) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
-
-    // Get song metadata for target notes
-    const { data: song } = await supabase
-      .from('songs')
-      .select('bpm, difficulty, midi_ref_path')
-      .eq('id', song_id)
-      .single();
 
     // Run anti-cheat validation
     const flags = validateAntiCheat(pitch_frames, song);
@@ -162,21 +230,6 @@ serve(async (req) => {
       breakdown.vibrato * 0.05
     );
 
-    await supabase.rpc('validate_replay', {
-      p_match_id: match_id,
-      p_user_id: user_id,
-      p_pitch_data: pitch_frames.map((frame) => ({
-        t: frame.timestamp,
-        hz: frame.frequency,
-        confidence: frame.confidence,
-      })),
-      p_timing_data: pitch_frames.map((frame, index) => ({
-        t: frame.timestamp,
-        frame: index,
-      })),
-      p_device_info: {},
-    });
-
     const round = match.current_round ?? 1;
     const { data: existingScore } = await supabase
       .from('scores')
@@ -205,6 +258,22 @@ serve(async (req) => {
       throw updateError;
     }
 
+    // Run replay validation AFTER inserting score so validate_replay can read the score row
+    await supabase.rpc('validate_replay', {
+      p_match_id: match_id,
+      p_user_id: user_id,
+      p_pitch_data: pitch_frames.map((frame) => ({
+        t: frame.timestamp,
+        hz: frame.frequency,
+        confidence: frame.confidence,
+      })),
+      p_timing_data: pitch_frames.map((frame, index) => ({
+        t: frame.timestamp,
+        frame: index,
+      })),
+      p_device_info: {},
+    });
+
     const { data: roundScores } = await supabase
       .from('scores')
       .select('user_id, total_score')
@@ -214,28 +283,76 @@ serve(async (req) => {
     const opponentId = match.player_a === user_id ? match.player_b : match.player_a;
     const playerScore = roundScores?.find((score) => score.user_id === user_id)?.total_score;
     const opponentScore = roundScores?.find((score) => score.user_id === opponentId)?.total_score;
+
+    let matchFinished = false;
+    let nextRound = round;
+
     if (playerScore != null && opponentScore != null) {
-      const totalA = match.player_a === user_id ? playerScore : opponentScore;
-      const totalB = match.player_b === user_id ? playerScore : opponentScore;
-      await supabase.rpc('calculate_match_mmr', {
-        p_match_id: match_id,
-        p_score_a: totalA,
-        p_score_b: totalB,
-      });
-      await supabase
-        .from('matches')
-        .update({
-          winner_id: totalA === totalB ? null : totalA > totalB ? match.player_a : match.player_b,
-          ended_at: new Date().toISOString(),
-        })
-        .eq('id', match_id);
-      await supabase.rpc('refresh_leaderboards');
+      const maxRounds = match.format === 'bo5' ? 5 : match.format === 'bo3' ? 3 : 1;
+      const roundsToWin = Math.floor(maxRounds / 2) + 1;
+
+      // Tally round wins across all completed rounds for BO1 / BO3 / BO5
+      const { data: allScores } = await supabase
+        .from('scores')
+        .select('round, user_id, total_score')
+        .eq('match_id', match_id);
+
+      let winsA = 0;
+      let winsB = 0;
+      let sumA = 0;
+      let sumB = 0;
+      for (let r = 1; r <= round; r++) {
+        const sA = allScores?.find((s) => s.round === r && s.user_id === match.player_a)?.total_score;
+        const sB = allScores?.find((s) => s.round === r && s.user_id === match.player_b)?.total_score;
+        if (sA != null && sB != null) {
+          sumA += sA;
+          sumB += sB;
+          if (sA > sB) winsA++;
+          else if (sB > sA) winsB++;
+        }
+      }
+
+      if (winsA >= roundsToWin || winsB >= roundsToWin || round >= maxRounds) {
+        matchFinished = true;
+        const finalA = winsA !== winsB ? winsA : sumA;
+        const finalB = winsA !== winsB ? winsB : sumB;
+        const { data: mmrResults } = await supabase.rpc('calculate_match_mmr', {
+          p_match_id: match_id,
+          p_score_a: finalA,
+          p_score_b: finalB,
+        });
+        const deltaA = Array.isArray(mmrResults)
+          ? mmrResults.find((r: any) => r.user_id === match.player_a)?.mmr_delta ?? null
+          : null;
+        const deltaB = Array.isArray(mmrResults)
+          ? mmrResults.find((r: any) => r.user_id === match.player_b)?.mmr_delta ?? null
+          : null;
+        await supabase
+          .from('matches')
+          .update({
+            winner_id: finalA === finalB ? null : finalA > finalB ? match.player_a : match.player_b,
+            mmr_delta_a: deltaA,
+            mmr_delta_b: deltaB,
+            ended_at: new Date().toISOString(),
+          })
+          .eq('id', match_id);
+        await supabase.rpc('refresh_leaderboards');
+      } else {
+        // Advance to the next round in BO3/BO5
+        nextRound = round + 1;
+        await supabase
+          .from('matches')
+          .update({ current_round: nextRound })
+          .eq('id', match_id);
+      }
     }
 
     return new Response(JSON.stringify({
       valid: true,
       score: totalScore,
       breakdown: { ...breakdown, total: totalScore },
+      match_finished: matchFinished,
+      current_round: nextRound,
       flags: flags.length > 0 ? flags : undefined,
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -259,28 +376,34 @@ function validateAntiCheat(frames: PitchFrame[], song: any): string[] {
     return flags;
   }
 
-  // 1. Check for impossible frequency transitions (>500 cents/frame)
+  // 1. Check for excessive impossible frequency transitions (>1200 cents in >15% of voiced transitions)
+  let voicedTransitions = 0;
+  let extremeTransitions = 0;
   for (let i = 1; i < frames.length; i++) {
     const prev = frames[i - 1];
     const curr = frames[i];
     if (prev.frequency > 0 && curr.frequency > 0) {
+      voicedTransitions++;
       const cents = 1200 * Math.log2(curr.frequency / prev.frequency);
-      if (Math.abs(cents) > 500) {
-        flags.push(`impossible_transition_${i}_${cents.toFixed(0)}cents`);
+      if (Math.abs(cents) > 1200) {
+        extremeTransitions++;
       }
     }
   }
+  if (voicedTransitions > 20 && extremeTransitions / voicedTransitions > 0.15) {
+    flags.push(`impossible_transitions_${extremeTransitions}`);
+  }
 
-  // 2. Check silence ratio (>80% silence = suspicious)
-  const voicedFrames = frames.filter(f => f.confidence > 0.5 && f.frequency > 50).length;
+  // 2. Check silence ratio (>85% silence = suspicious)
+  const voicedFrames = frames.filter(f => f.confidence > 0.3 && f.frequency > 50).length;
   const silenceRatio = 1 - (voicedFrames / frames.length);
-  if (silenceRatio > 0.8) {
+  if (silenceRatio > 0.85) {
     flags.push(`high_silence_ratio_${(silenceRatio * 100).toFixed(1)}%`);
   }
 
   // 3. Check for perfect pitch (all frames within 5 cents - humanly impossible)
-  const targetFrames = frames.filter(f => f.target_frequency > 0);
-  if (targetFrames.length > 10) {
+  const targetFrames = frames.filter(f => f.target_frequency > 0 && f.frequency > 0);
+  if (targetFrames.length > 20) {
     const perfectFrames = targetFrames.filter(f => {
       const cents = 1200 * Math.log2(f.frequency / f.target_frequency);
       return Math.abs(cents) < 5;
@@ -291,14 +414,18 @@ function validateAntiCheat(frames: PitchFrame[], song: any): string[] {
     }
   }
 
-  // 4. Check frame rate consistency (should be ~100ms/frame = 10fps)
-  const intervals: number[] = [];
-  for (let i = 1; i < frames.length; i++) {
-    intervals.push(frames[i].timestamp - frames[i - 1].timestamp);
-  }
-  const avgInterval = intervals.reduce((a, b) => a + b, 0) / intervals.length;
-  if (avgInterval < 50 || avgInterval > 200) {
-    flags.push(`abnormal_frame_rate_${avgInterval.toFixed(0)}ms`);
+  // 4. Check frame rate consistency (supports both seconds [0.015-0.25s] and ms [15-250ms])
+  if (frames.length > 2) {
+    const intervals: number[] = [];
+    for (let i = 1; i < frames.length; i++) {
+      intervals.push(frames[i].timestamp - frames[i - 1].timestamp);
+    }
+    const avgInterval = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+    const isSecondsUnit = avgInterval > 0 && avgInterval < 1.0;
+    const avgMs = isSecondsUnit ? avgInterval * 1000 : avgInterval;
+    if (avgMs < 15 || avgMs > 250) {
+      flags.push(`abnormal_frame_rate_${avgMs.toFixed(0)}ms`);
+    }
   }
 
   // 5. Check for duplicated frames

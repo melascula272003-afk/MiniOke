@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import '../models/match.dart';
 import '../models/rank.dart';
 import '../providers/auth_provider.dart';
+import '../providers/match_provider.dart';
 import '../providers/user_provider.dart';
+import '../services/local_storage_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common/leaderboard_tile.dart';
 import '../widgets/common/loading_shimmer.dart';
 import '../widgets/common/rank_badge.dart';
 import '../widgets/common/mmr_progress_bar.dart';
 import '../widgets/common/tier_card.dart';
+import 'auth_page.dart';
 
 class RankPage extends ConsumerStatefulWidget {
   const RankPage({super.key});
@@ -21,6 +25,7 @@ class RankPage extends ConsumerStatefulWidget {
 class _RankPageState extends ConsumerState<RankPage>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  String _leaderboardScope = 'global';
 
   @override
   void initState() {
@@ -36,8 +41,7 @@ class _RankPageState extends ConsumerState<RankPage>
 
   @override
   Widget build(BuildContext context) {
-    final authState = ref.watch(authStateChangesProvider);
-    final user = authState.asData?.value.session?.user;
+    final user = ref.watch(currentUserProvider);
 
     if (user == null) {
       return _buildAuthRequired(context);
@@ -305,7 +309,14 @@ class _RankPageState extends ConsumerState<RankPage>
               Expanded(
                 child: _SeasonStat('Time Left', season.timeRemainingLabel),
               ),
-              Expanded(child: _SeasonStat('Your Rank', '#1,234')),
+              Expanded(
+                child: _SeasonStat(
+                  'Win Rate',
+                  rank != null && (rank.wins + rank.losses) > 0
+                      ? '${((rank.wins / (rank.wins + rank.losses)) * 100).round()}%'
+                      : '—',
+                ),
+              ),
               Expanded(
                 child: _SeasonStat('Peak', rank?.peakTier.shortName ?? '—'),
               ),
@@ -317,56 +328,129 @@ class _RankPageState extends ConsumerState<RankPage>
   }
 
   Widget _buildLeaderboardTab() {
+    final seasonAsync = ref.watch(currentSeasonProvider);
+    final seasonId = seasonAsync.asData?.value.id;
+    if (seasonId == null || seasonId.isEmpty) {
+      return seasonAsync.when(
+        loading: () => ListView.builder(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 32),
+          itemCount: 6,
+          itemBuilder: (_, _) => LoadingShimmer.leaderboardTile(),
+        ),
+        error: (_, _) => const Center(
+          child: Text(
+            'No active season found.',
+            style: TextStyle(color: Color(0xFF969BAA)),
+          ),
+        ),
+        data: (_) => const SizedBox.shrink(),
+      );
+    }
+
+    final profile = ref.watch(currentUserProfileProvider).asData?.value;
+    final scopeValue = _leaderboardScope == 'region'
+        ? (profile?.region ?? 'PH')
+        : null;
+
     final query = LeaderboardQuery(
-      seasonId: ref.watch(currentSeasonProvider).asData?.value.id ?? '',
-      scope: 'global',
+      seasonId: seasonId,
+      scope: _leaderboardScope,
+      scopeValue: scopeValue,
       limit: 100,
     );
 
     final leaderboardAsync = ref.watch(leaderboardProvider(query));
 
-    return leaderboardAsync.when(
-      loading: () => ListView.builder(
-        padding: const EdgeInsets.fromLTRB(22, 16, 22, 32),
-        itemCount: 6,
-        itemBuilder: (_, _) => LoadingShimmer.leaderboardTile(),
-      ),
-      error: (error, _) => Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              size: 48,
-              color: Color(0xFF969BAA),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Failed to load leaderboard',
-              style: TextStyle(color: Colors.white),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: () => ref.invalidate(leaderboardProvider(query)),
-              child: const Text('Retry'),
-            ),
-          ],
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 12, 22, 4),
+          child: Row(
+            children: [
+              for (final scope in const [
+                ('global', 'Global'),
+                ('region', 'Region'),
+                ('friends', 'Friends'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(scope.$2),
+                    selected: _leaderboardScope == scope.$1,
+                    onSelected: (_) =>
+                        setState(() => _leaderboardScope = scope.$1),
+                    selectedColor:
+                        const Color(0xFF9B7BFF).withValues(alpha: 0.25),
+                    backgroundColor: const Color(0xFF141722),
+                    labelStyle: TextStyle(
+                      color: _leaderboardScope == scope.$1
+                          ? Colors.white
+                          : const Color(0xFF969BAA),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
-      ),
-      data: (entries) => ListView.builder(
-        padding: const EdgeInsets.fromLTRB(22, 16, 22, 32),
-        itemCount: entries.length,
-        itemBuilder: (context, index) {
-          final entry = entries[index];
-          final isCurrentUser =
-              entry.userId == ref.read(currentUserProvider)?.id;
-          return LeaderboardTile(
-            entry: entry,
-            rank: index + 1,
-            isCurrentUser: isCurrentUser,
-          );
-        },
-      ),
+        Expanded(
+          child: leaderboardAsync.when(
+            loading: () => ListView.builder(
+              padding: const EdgeInsets.fromLTRB(22, 12, 22, 32),
+              itemCount: 6,
+              itemBuilder: (_, _) => LoadingShimmer.leaderboardTile(),
+            ),
+            error: (error, _) => Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    size: 48,
+                    color: Color(0xFF969BAA),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Failed to load leaderboard',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () =>
+                        ref.invalidate(leaderboardProvider(query)),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+            data: (entries) {
+              if (entries.isEmpty) {
+                return const Center(
+                  child: Text(
+                    'No leaderboard entries in this scope yet.',
+                    style: TextStyle(color: Color(0xFF969BAA)),
+                  ),
+                );
+              }
+              return ListView.builder(
+                padding: const EdgeInsets.fromLTRB(22, 12, 22, 32),
+                itemCount: entries.length,
+                itemBuilder: (context, index) {
+                  final entry = entries[index];
+                  final isCurrentUser =
+                      entry.userId == ref.read(currentUserProvider)?.id;
+                  return LeaderboardTile(
+                    entry: entry,
+                    rank: index + 1,
+                    isCurrentUser: isCurrentUser,
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -382,30 +466,100 @@ class _RankPageState extends ConsumerState<RankPage>
   }
 
   Widget _buildHistoryTab() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.history_rounded, size: 48, color: Color(0xFF969BAA)),
-          const SizedBox(height: 16),
-          const Text(
-            'Match History',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
+    final user = ref.watch(currentUserProvider);
+    final localHistory =
+        ref.watch(localSingHistoryProvider).asData?.value ?? const [];
+    final onlineMatchesAsync = user != null
+        ? ref.watch(userMatchesProvider(user.id))
+        : const AsyncData<List<Match>>([]);
+
+    return onlineMatchesAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, _) => _buildLocalHistoryList(localHistory),
+      data: (matches) {
+        if (matches.isEmpty && localHistory.isEmpty) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.history_rounded,
+                  size: 48,
+                  color: Color(0xFF969BAA),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'No sessions yet',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Sing a song to record your score history',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.white.withValues(alpha: 0.6),
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Your match history will appear here',
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.white.withValues(alpha: 0.6),
-            ),
-          ),
-        ],
-      ),
+          );
+        }
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 32),
+          children: [
+            if (matches.isNotEmpty) ...[
+              const Text(
+                'RANKED MATCHES',
+                style: TextStyle(
+                  fontSize: 11,
+                  letterSpacing: 1.2,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF969BAA),
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final match in matches)
+                _MatchHistoryTile(match: match, currentUserId: user?.id ?? ''),
+              const SizedBox(height: 20),
+            ],
+            if (localHistory.isNotEmpty) ...[
+              const Text(
+                'RECENT SESSIONS',
+                style: TextStyle(
+                  fontSize: 11,
+                  letterSpacing: 1.2,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF969BAA),
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final session in localHistory)
+                _LocalSessionTile(session: session),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildLocalHistoryList(List<LocalSingSession> sessions) {
+    if (sessions.isEmpty) {
+      return const Center(
+        child: Text(
+          'Your singing history will appear here',
+          style: TextStyle(color: Color(0xFF969BAA)),
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(22, 16, 22, 32),
+      itemCount: sessions.length,
+      itemBuilder: (_, index) => _LocalSessionTile(session: sessions[index]),
     );
   }
 
@@ -451,7 +605,11 @@ class _RankPageState extends ConsumerState<RankPage>
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: () {},
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const AuthPage()),
+                );
+              },
               icon: const Icon(Icons.person_add_rounded),
               label: const Text('Sign Up / Sign In'),
               style: FilledButton.styleFrom(
@@ -498,6 +656,169 @@ class _SeasonStat extends StatelessWidget {
           style: const TextStyle(fontSize: 11, color: Color(0xFF969BAA)),
         ),
       ],
+    );
+  }
+}
+
+class _MatchHistoryTile extends StatelessWidget {
+  const _MatchHistoryTile({
+    required this.match,
+    required this.currentUserId,
+  });
+
+  final Match match;
+  final String currentUserId;
+
+  @override
+  Widget build(BuildContext context) {
+    final isWin = match.winnerId == currentUserId;
+    final isDraw = match.isDraw;
+    final delta = match.playerA == currentUserId
+        ? match.mmrDeltaA
+        : match.mmrDeltaB;
+    final statusColor = isDraw
+        ? const Color(0xFF969BAA)
+        : isWin
+            ? const Color(0xFF4CAF50)
+            : const Color(0xFFF44336);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF141722),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF2D3345)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Center(
+              child: Text(
+                isDraw ? 'D' : (isWin ? 'W' : 'L'),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: statusColor,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${match.format.label.toUpperCase()} Ranked Match',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                Text(
+                  match.endedAt != null
+                      ? 'Ended ${match.endedAt!.toLocal().toString().substring(0, 16)}'
+                      : 'In progress',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF969BAA),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (delta != null)
+            Text(
+              '${delta >= 0 ? '+' : ''}$delta MMR',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: delta >= 0
+                    ? const Color(0xFF4CAF50)
+                    : const Color(0xFFF44336),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LocalSessionTile extends StatelessWidget {
+  const _LocalSessionTile({required this.session});
+
+  final LocalSingSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF141722),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF2D3345)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: const Color(0xFF9B7BFF).withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Center(
+              child: Text(
+                '${session.score}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF9B7BFF),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  session.songTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                Text(
+                  '${session.songArtist} · ${session.mode.toUpperCase()}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF969BAA),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            '${session.pitchAccuracy.round()}% pitch',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF4CAF50),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

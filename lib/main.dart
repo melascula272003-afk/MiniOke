@@ -4,7 +4,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'theme/app_theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/room_provider.dart';
 import 'pages/home_page.dart';
+import 'pages/room_lobby_page.dart';
+import 'utils/certificate_pinning.dart';
 
 /// Entry point for MiniOke
 Future<void> main() async {
@@ -24,7 +27,14 @@ Future<void> main() async {
         'Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to connect your database.';
   } else if (url.isNotEmpty) {
     try {
-      await Supabase.initialize(url: url, publishableKey: publishableKey);
+      // Create HttpClient with certificate pinning for secure connections
+      final httpClient = CertificatePinning.createPinnedHttpClient();
+
+      await Supabase.initialize(
+        url: url,
+        publishableKey: publishableKey,
+        httpClient: httpClient,
+      );
       supabaseClient = Supabase.instance.client;
     } on Exception catch (error) {
       configurationError = 'Could not initialize Supabase: $error';
@@ -52,6 +62,92 @@ class MiniOkeApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
       home: const HomePage(),
+      onGenerateRoute: (settings) {
+        final name = settings.name ?? '';
+        final uri = Uri.tryParse(name);
+        // Handle deep links: minioke://room/ABC123 or /room/ABC123
+        if (uri != null &&
+            (uri.host == 'room' ||
+                (uri.pathSegments.length >= 2 &&
+                    uri.pathSegments.first == 'room'))) {
+          final code = uri.host == 'room'
+              ? (uri.pathSegments.isNotEmpty ? uri.pathSegments.first : '')
+              : uri.pathSegments[1];
+          if (code.trim().length == 6) {
+            return MaterialPageRoute<void>(
+              builder: (_) => _DeepLinkJoinRoomPage(
+                roomCode: code.trim().toUpperCase(),
+              ),
+            );
+          }
+        }
+        return null;
+      },
+    );
+  }
+}
+
+class _DeepLinkJoinRoomPage extends ConsumerStatefulWidget {
+  const _DeepLinkJoinRoomPage({required this.roomCode});
+
+  final String roomCode;
+
+  @override
+  ConsumerState<_DeepLinkJoinRoomPage> createState() =>
+      _DeepLinkJoinRoomPageState();
+}
+
+class _DeepLinkJoinRoomPageState extends ConsumerState<_DeepLinkJoinRoomPage> {
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _join());
+  }
+
+  Future<void> _join() async {
+    try {
+      final room = await ref
+          .read(roomNotifierProvider.notifier)
+          .joinRoom(widget.roomCode);
+      if (!mounted) return;
+      if (room == null) {
+        setState(() => _error = 'Room ${widget.roomCode} was not found.');
+        return;
+      }
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => RoomLobbyPage(room: room)),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not join room: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Joining ${widget.roomCode}')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: _error != null
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).pushReplacement(
+                        MaterialPageRoute(builder: (_) => const HomePage()),
+                      ),
+                      child: const Text('Back to Home'),
+                    ),
+                  ],
+                )
+              : const CircularProgressIndicator(),
+        ),
+      ),
     );
   }
 }

@@ -25,6 +25,15 @@ final matchScoresProvider = FutureProvider.family<List<Score>, String>((
   return await service.getMatchScores(matchId);
 });
 
+final userMatchesProvider = FutureProvider.family<List<Match>, String>((
+  ref,
+  userId,
+) async {
+  final service = ref.read(supabaseServiceProvider);
+  if (!service.isConfigured) return const [];
+  return await service.getUserMatches(userId);
+});
+
 class MatchNotifier extends AsyncNotifier<Match?> {
   @override
   Future<Match?> build() async => null;
@@ -40,18 +49,23 @@ class MatchNotifier extends AsyncNotifier<Match?> {
     if (user == null) throw Exception('Not authenticated');
 
     state = const AsyncLoading();
-    final service = ref.read(supabaseServiceProvider);
-    final season = await service.getCurrentSeason();
-    final match = await service.createMatch(
-      roomId: roomId,
-      seasonId: season.id,
-      playerA: playerA,
-      playerB: playerB,
-      songId: songId,
-      format: format,
-    );
-    state = AsyncData(match);
-    return match;
+    try {
+      final service = ref.read(supabaseServiceProvider);
+      final season = await service.getCurrentSeason();
+      final match = await service.createMatch(
+        roomId: roomId,
+        seasonId: season.id,
+        playerA: playerA,
+        playerB: playerB,
+        songId: songId,
+        format: format,
+      );
+      state = AsyncData(match);
+      return match;
+    } catch (error, stackTrace) {
+      state = AsyncError(error, stackTrace);
+      rethrow;
+    }
   }
 
   Future<void> submitScore({

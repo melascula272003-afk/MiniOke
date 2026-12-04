@@ -114,10 +114,14 @@ class AudioRecordPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             "confidence": result.confidence,
             "rms": result.rms
         ]
-        eventSink?(map)
+        DispatchQueue.main.async { [weak self] in
+            self?.eventSink?(map)
+        }
     }
 
     private func sendErrorEvent(_ error: String) {
-        eventSink?(FlutterError(code: "RECORDING_ERROR", message: error, details: nil))
+        DispatchQueue.main.async { [weak self] in
+            self?.eventSink?(FlutterError(code: "RECORDING_ERROR", message: error, details: nil))
+        }
     }
 }

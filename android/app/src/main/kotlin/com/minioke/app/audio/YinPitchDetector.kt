@@ -59,7 +59,11 @@ class YinPitchDetector(
         var runningSum = 0f
         for (tau in 1 until tauMax) {
             runningSum += yinBuffer[tau]
-            yinBuffer[tau] *= tau / runningSum
+            yinBuffer[tau] = if (runningSum > 0f) {
+                yinBuffer[tau] * tau / runningSum
+            } else {
+                1f
+            }
         }
 
         // Step 3: Absolute threshold

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/room.dart';
+import '../models/song.dart';
 import '../providers/auth_provider.dart';
 import '../providers/room_provider.dart';
+import '../providers/song_provider.dart';
+import '../services/supabase_service.dart';
 import '../widgets/common/loading_shimmer.dart';
 import 'auth_page.dart';
 import 'room_lobby_page.dart';
@@ -26,8 +29,7 @@ class _CompetitivePageState extends ConsumerState<CompetitivePage> {
 
   @override
   Widget build(BuildContext context) {
-    final authState = ref.watch(authStateChangesProvider);
-    final user = authState.asData?.value.session?.user;
+    final user = ref.watch(currentUserProvider);
 
     if (user == null) {
       return _buildAuthRequired(context);
@@ -152,26 +154,47 @@ class _CompetitivePageState extends ConsumerState<CompetitivePage> {
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(22, 24, 22, 0),
             sliver: SliverToBoxAdapter(
-              child: Row(
+              child: Column(
                 children: [
-                  Expanded(
-                    child: _QuickActionCard(
-                      icon: Icons.add_rounded,
-                      label: 'Create Match',
-                      subtitle: 'Start a ranked 1v1',
-                      color: const Color(0xFFFFD700),
-                      onTap: () => _createRoom(),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _quickMatch,
+                      icon: const Icon(Icons.flash_on_rounded),
+                      label: const Text('Quick Ranked Matchmaking'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF9B7BFF),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _QuickActionCard(
-                      icon: Icons.qr_code_scanner_rounded,
-                      label: 'Join Match',
-                      subtitle: 'Enter a room code',
-                      color: const Color(0xFF2196F3),
-                      onTap: () => _joinRoom(),
-                    ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _QuickActionCard(
+                          icon: Icons.add_rounded,
+                          label: 'Create Match',
+                          subtitle: 'Start a ranked 1v1',
+                          color: const Color(0xFFFFD700),
+                          onTap: () => _createRoom(),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _QuickActionCard(
+                          icon: Icons.qr_code_scanner_rounded,
+                          label: 'Join Match',
+                          subtitle: 'Enter a room code',
+                          color: const Color(0xFF2196F3),
+                          onTap: () => _joinRoom(),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -193,7 +216,16 @@ class _CompetitivePageState extends ConsumerState<CompetitivePage> {
                       color: Colors.white,
                     ),
                   ),
-                  TextButton(onPressed: () {}, child: const Text('View All')),
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _selectedGenre = 'All';
+                        _searchController.clear();
+                      });
+                      ref.invalidate(competitiveRoomsProvider);
+                    },
+                    child: const Text('Refresh'),
+                  ),
                 ],
               ),
             ),
@@ -228,7 +260,14 @@ class _CompetitivePageState extends ConsumerState<CompetitivePage> {
         ),
       ),
       data: (rooms) {
-        final joinableRooms = rooms.where((r) => r.isJoinable).toList();
+        final query = _searchController.text.trim().toUpperCase();
+        final joinableRooms = rooms.where((r) {
+          if (!r.isJoinable) return false;
+          if (query.isNotEmpty && !r.code.toUpperCase().contains(query)) {
+            return false;
+          }
+          return true;
+        }).toList();
 
         if (joinableRooms.isEmpty) {
           return SliverPadding(
@@ -324,12 +363,116 @@ class _CompetitivePageState extends ConsumerState<CompetitivePage> {
     );
   }
 
-  void _createRoom() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Select a song first to create a competitive match'),
+  Future<void> _quickMatch() async {
+    try {
+      final service = ref.read(supabaseServiceProvider);
+      final result = await service.requestMatchmaking();
+      if (!mounted) return;
+      final roomId = result['room_id'] as String?;
+      if (roomId != null) {
+        final room = await service.getRoom(roomId);
+        if (room != null && mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => RoomLobbyPage(room: room)),
+          );
+          return;
+        }
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result['success'] == true
+                ? 'Match found! Joining lobby...'
+                : 'Added to matchmaking queue. Waiting for opponent...',
+          ),
+        ),
+      );
+      ref.invalidate(competitiveRoomsProvider);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Matchmaking unavailable: $e')),
+      );
+    }
+  }
+
+  Future<void> _createRoom() async {
+    final songs = await ref.read(songsProvider(const SongFilter()).future);
+    if (!mounted) return;
+    if (songs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No songs available right now.')),
+      );
+      return;
+    }
+
+    final selected = await showModalBottomSheet<Song>(
+      context: context,
+      backgroundColor: const Color(0xFF141722),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Choose a Song for Ranked 1v1',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: songs.length,
+                itemBuilder: (_, index) {
+                  final song = songs[index];
+                  return ListTile(
+                    leading: const Icon(
+                      Icons.sports_esports_rounded,
+                      color: Color(0xFFFFD700),
+                    ),
+                    title: Text(
+                      song.title,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      '${song.artist} · ${song.genre}',
+                      style: const TextStyle(color: Color(0xFF969BAA)),
+                    ),
+                    onTap: () => Navigator.pop(sheetContext, song),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
+
+    if (selected == null || !mounted) return;
+    try {
+      final room = await ref
+          .read(roomNotifierProvider.notifier)
+          .createCompetitiveRoom(songId: selected.id);
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => RoomLobbyPage(room: room)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to create match: $e')),
+      );
+    }
   }
 
   void _joinRoom() {

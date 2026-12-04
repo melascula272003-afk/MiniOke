@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'providers/audio_provider.dart';
+import 'widgets/common/pitch_visualizer.dart';
 
 const _surface = Color(0xFF141722);
 const _muted = Color(0xFF969BAA);
@@ -44,11 +47,77 @@ class YoutubeVideo {
 
     return YoutubeVideo(
       id: id['videoId'] as String,
-      title: snippet['title'] as String,
-      channelTitle: snippet['channelTitle'] as String,
+      title: decodeHtmlEntities(snippet['title'] as String),
+      channelTitle: decodeHtmlEntities(snippet['channelTitle'] as String),
       thumbnailUrl: thumbnailUrl is String ? thumbnailUrl : '',
     );
   }
+}
+
+/// Decodes common HTML entities returned by YouTube Data API v3.
+String decodeHtmlEntities(String input) {
+  return input
+      .replaceAll('&amp;', '&')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&#x27;', "'")
+      .replaceAll('&quot;', '"')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>');
+}
+
+/// Extracts an 11-character YouTube video ID from a URL or bare video ID.
+String? extractYoutubeVideoId(String input) {
+  final trimmed = input.trim();
+  if (RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(trimmed)) {
+    return trimmed;
+  }
+  final regExp = RegExp(
+    r'(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([A-Za-z0-9_-]{11})',
+  );
+  return regExp.firstMatch(trimmed)?.group(1);
+}
+
+/// Zero-cost ($0, no API key required) YouTube metadata lookup via official oEmbed.
+Future<YoutubeVideo> fetchYoutubeVideoOembed(
+  String videoId, {
+  http.Client? client,
+}) async {
+  final httpClient = client ?? http.Client();
+  try {
+    final uri = Uri.https('www.youtube.com', '/oembed', {
+      'url': 'https://www.youtube.com/watch?v=$videoId',
+      'format': 'json',
+    });
+    final response = await httpClient
+        .get(uri, headers: const {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return YoutubeVideo(
+          id: videoId,
+          title: decodeHtmlEntities(
+            decoded['title'] as String? ?? 'YouTube Karaoke ($videoId)',
+          ),
+          channelTitle: decodeHtmlEntities(
+            decoded['author_name'] as String? ?? 'YouTube',
+          ),
+          thumbnailUrl: decoded['thumbnail_url'] as String? ??
+              'https://i.ytimg.com/vi/$videoId/mqdefault.jpg',
+        );
+      }
+    }
+  } catch (_) {
+    // Fallback to direct embed metadata
+  } finally {
+    if (client == null) httpClient.close();
+  }
+  return YoutubeVideo(
+    id: videoId,
+    title: 'YouTube Karaoke ($videoId)',
+    channelTitle: 'YouTube',
+    thumbnailUrl: 'https://i.ytimg.com/vi/$videoId/mqdefault.jpg',
+  );
 }
 
 class YoutubeKaraokeService {
@@ -175,7 +244,71 @@ class YoutubeApiException implements Exception {
   String toString() => message;
 }
 
-class YoutubeKaraokePage extends StatefulWidget {
+/// Debounced search controller to prevent excessive YouTube API calls.
+/// Properly disposes timer and HTTP client on provider disposal.
+class YoutubeSearchController extends Notifier<AsyncValue<List<YoutubeVideo>>> {
+  Timer? _debounceTimer;
+  YoutubeKaraokeService? _service;
+  String? _currentApiKey;
+
+  @override
+  AsyncValue<List<YoutubeVideo>> build() {
+    ref.onDispose(() {
+      _debounceTimer?.cancel();
+      _service?.close();
+      _service = null;
+    });
+    return const AsyncData(<YoutubeVideo>[]);
+  }
+
+  void init(String apiKey) {
+    final trimmed = apiKey.trim();
+    if (trimmed.isEmpty) return;
+    if (_currentApiKey == trimmed && _service != null) return;
+    _service?.close();
+    _currentApiKey = trimmed;
+    _service = YoutubeKaraokeService(apiKey: trimmed);
+  }
+
+  void search(String query) {
+    _debounceTimer?.cancel();
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      state = const AsyncData(<YoutubeVideo>[]);
+      return;
+    }
+
+    // Zero-cost direct URL / video ID support (works with $0 / no API key!)
+    final directId = extractYoutubeVideoId(trimmed);
+    if (directId != null) {
+      state = const AsyncLoading();
+      fetchYoutubeVideoOembed(directId).then(
+        (video) => state = AsyncData([video]),
+        onError: (Object error, StackTrace stack) {
+          state = AsyncError<List<YoutubeVideo>>(error, stack);
+        },
+      );
+      return;
+    }
+
+    if (_service == null || _currentApiKey == null) return;
+    _debounceTimer = Timer(const Duration(milliseconds: 500), () {
+      state = const AsyncLoading();
+      _service!.search(trimmed).then(
+        (results) => state = AsyncData(results),
+        onError: (Object error, StackTrace stack) {
+          state = AsyncError<List<YoutubeVideo>>(error, stack);
+        },
+      );
+    });
+  }
+}
+
+final youtubeSearchProvider = NotifierProvider<YoutubeSearchController, AsyncValue<List<YoutubeVideo>>>(
+  YoutubeSearchController.new,
+);
+
+class YoutubeKaraokePage extends ConsumerStatefulWidget {
   const YoutubeKaraokePage({
     required this.apiKey,
     this.initialQuery = '',
@@ -186,7 +319,7 @@ class YoutubeKaraokePage extends StatefulWidget {
   final String initialQuery;
 
   @override
-  State<YoutubeKaraokePage> createState() => _YoutubeKaraokePageState();
+  ConsumerState<YoutubeKaraokePage> createState() => _YoutubeKaraokePageState();
 }
 
 class YoutubeKaraokeScreen extends StatelessWidget {
@@ -211,35 +344,39 @@ class YoutubeKaraokeScreen extends StatelessWidget {
   }
 }
 
-class _YoutubeKaraokePageState extends State<YoutubeKaraokePage> {
-  late final YoutubeKaraokeService _service;
+class _YoutubeKaraokePageState extends ConsumerState<YoutubeKaraokePage> {
   final _searchController = TextEditingController();
-  Future<List<YoutubeVideo>>? _searchFuture;
 
   @override
   void initState() {
     super.initState();
-    _service = YoutubeKaraokeService(apiKey: widget.apiKey);
     _searchController.text = widget.initialQuery;
-    if (widget.initialQuery.trim().isNotEmpty && widget.apiKey.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _search();
-      });
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.apiKey.trim().isNotEmpty) {
+        ref.read(youtubeSearchProvider.notifier).init(widget.apiKey);
+      }
+      if (widget.initialQuery.trim().isNotEmpty) {
+        ref.read(youtubeSearchProvider.notifier).search(widget.initialQuery);
+      }
+    });
   }
 
   @override
   void dispose() {
     _searchController.dispose();
-    _service.close();
     super.dispose();
   }
 
-  void _search() {
-    if (widget.apiKey.trim().isEmpty) return;
-    setState(() {
-      _searchFuture = _service.search(_searchController.text);
-    });
+  void _onSearchChanged(String query) {
+    if (widget.apiKey.trim().isNotEmpty) {
+      ref.read(youtubeSearchProvider.notifier).init(widget.apiKey);
+    }
+    // Always allow direct YouTube URL/ID lookup even without an API key ($0 mode)
+    if (widget.apiKey.trim().isEmpty && extractYoutubeVideoId(query) == null) {
+      return;
+    }
+    ref.read(youtubeSearchProvider.notifier).search(query);
   }
 
   Future<void> _openYouTubeSearch() async {
@@ -272,6 +409,8 @@ class _YoutubeKaraokePageState extends State<YoutubeKaraokePage> {
 
   @override
   Widget build(BuildContext context) {
+    final searchAsync = ref.watch(youtubeSearchProvider);
+
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
@@ -301,12 +440,16 @@ class _YoutubeKaraokePageState extends State<YoutubeKaraokePage> {
                     Expanded(
                       child: TextField(
                         controller: _searchController,
-                        maxLength: 100,
+                        maxLength: 150,
                         textInputAction: TextInputAction.search,
-                        onSubmitted: (_) => _search(),
+                        onSubmitted: (_) =>
+                            _onSearchChanged(_searchController.text),
+                        onChanged: _onSearchChanged,
                         decoration: InputDecoration(
                           counterText: '',
-                          hintText: 'Song title or artist',
+                          hintText: widget.apiKey.trim().isEmpty
+                              ? 'Paste YouTube URL or Video ID (free)'
+                              : 'Song title, artist, or YouTube URL',
                           hintStyle: const TextStyle(color: _muted),
                           prefixIcon: const Icon(
                             Icons.search_rounded,
@@ -323,7 +466,15 @@ class _YoutubeKaraokePageState extends State<YoutubeKaraokePage> {
                     ),
                     const SizedBox(width: 10),
                     FilledButton(
-                      onPressed: widget.apiKey.trim().isEmpty ? null : _search,
+                      onPressed: () {
+                        final text = _searchController.text;
+                        if (widget.apiKey.trim().isEmpty &&
+                            extractYoutubeVideoId(text) == null) {
+                          _openYouTubeSearch();
+                        } else {
+                          _onSearchChanged(text);
+                        }
+                      },
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(54, 54),
                         padding: const EdgeInsets.symmetric(horizontal: 15),
@@ -338,10 +489,10 @@ class _YoutubeKaraokePageState extends State<YoutubeKaraokePage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const _NoticeCard(
-                        icon: Icons.key_rounded,
+                        icon: Icons.play_circle_outline_rounded,
                         message:
-                            'Add a YouTube Data API key to enable in-app results. You can still search directly on YouTube below.',
-                        color: Color(0xFFFFB85C),
+                            'Zero-cost mode: paste any YouTube karaoke URL or Video ID above to sing directly in-app, or search on YouTube below.',
+                        color: Color(0xFFB8F28B),
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
@@ -363,81 +514,83 @@ class _YoutubeKaraokePageState extends State<YoutubeKaraokePage> {
             ),
           ),
         ),
-        if (_searchFuture == null)
-          const SliverFillRemaining(
+        searchAsync.when(
+          loading: () => const SliverFillRemaining(
             hasScrollBody: false,
-            child: _SearchPrompt(),
-          )
-        else
-          SliverPadding(
+            child: Center(
+              child: CircularProgressIndicator(color: _violet),
+            ),
+          ),
+          error: (error, _) => SliverPadding(
             padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
             sliver: SliverToBoxAdapter(
-              child: FutureBuilder<List<YoutubeVideo>>(
-                future: _searchFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const Padding(
-                      padding: EdgeInsets.all(36),
-                      child: Center(
-                        child: CircularProgressIndicator(color: _violet),
-                      ),
-                    );
-                  }
-                  if (snapshot.hasError) {
-                    return _SearchError(
-                      message: snapshot.error.toString(),
-                      onRetry: _search,
-                      onOpenYouTube: _openYouTubeSearch,
-                      onOpenApiSettings: () => _openCloudConsole(
-                        Uri.https(
-                          'console.cloud.google.com',
-                          '/apis/library/youtube.googleapis.com',
-                        ),
-                      ),
-                      onOpenKeySettings: () => _openCloudConsole(
-                        Uri.https(
-                          'console.cloud.google.com',
-                          '/apis/credentials',
-                        ),
-                      ),
-                    );
-                  }
-                  final videos = snapshot.data!;
-                  if (videos.isEmpty) {
-                    return const _SearchPrompt(
-                      message:
-                          'No embeddable OPM karaoke videos found. Try a different song title or artist.',
-                    );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${videos.length} karaoke video${videos.length == 1 ? '' : 's'}',
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      for (final video in videos) ...[
-                        _VideoTile(
-                          video: video,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  YoutubeKaraokePlayerPage(video: video),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 9),
-                      ],
-                    ],
-                  );
-                },
+              child: _SearchError(
+                message: error.toString(),
+                onRetry: () => _onSearchChanged(_searchController.text),
+                onOpenYouTube: _openYouTubeSearch,
+                onOpenApiSettings: () => _openCloudConsole(
+                  Uri.https(
+                    'console.cloud.google.com',
+                    '/apis/library/youtube.googleapis.com',
+                  ),
+                ),
+                onOpenKeySettings: () => _openCloudConsole(
+                  Uri.https(
+                    'console.cloud.google.com',
+                    '/apis/credentials',
+                  ),
+                ),
               ),
             ),
           ),
+          data: (videos) {
+            if (videos.isEmpty && _searchController.text.trim().isNotEmpty) {
+              return const SliverFillRemaining(
+                hasScrollBody: false,
+                child: _SearchPrompt(
+                  message:
+                      'No embeddable OPM karaoke videos found. Try a different song title or artist.',
+                ),
+              );
+            }
+            if (videos.isEmpty) {
+              return const SliverFillRemaining(
+                hasScrollBody: false,
+                child: _SearchPrompt(),
+              );
+            }
+            return SliverPadding(
+              padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${videos.length} karaoke video${videos.length == 1 ? '' : 's'}',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    for (final video in videos) ...[
+                      _VideoTile(
+                        video: video,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                YoutubeKaraokePlayerPage(video: video),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 9),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ],
     );
   }
@@ -640,18 +793,21 @@ class _SearchError extends StatelessWidget {
   }
 }
 
-class YoutubeKaraokePlayerPage extends StatefulWidget {
+class YoutubeKaraokePlayerPage extends ConsumerStatefulWidget {
   const YoutubeKaraokePlayerPage({required this.video, super.key});
 
   final YoutubeVideo video;
 
   @override
-  State<YoutubeKaraokePlayerPage> createState() =>
+  ConsumerState<YoutubeKaraokePlayerPage> createState() =>
       _YoutubeKaraokePlayerPageState();
 }
 
-class _YoutubeKaraokePlayerPageState extends State<YoutubeKaraokePlayerPage> {
+class _YoutubeKaraokePlayerPageState
+    extends ConsumerState<YoutubeKaraokePlayerPage> {
   late final YoutubePlayerController _controller;
+  bool _pitchGuideEnabled = false;
+  bool _isTogglingMic = false;
 
   @override
   void initState() {
@@ -667,8 +823,35 @@ class _YoutubeKaraokePlayerPageState extends State<YoutubeKaraokePlayerPage> {
     );
   }
 
+  Future<void> _togglePitchGuide() async {
+    if (_isTogglingMic) return;
+    setState(() => _isTogglingMic = true);
+    final engine = ref.read(audioEngineProvider);
+    try {
+      if (_pitchGuideEnabled) {
+        await engine.stopRecording();
+        if (mounted) setState(() => _pitchGuideEnabled = false);
+      } else {
+        await engine.initialize();
+        await engine.startRecording();
+        if (mounted) setState(() => _pitchGuideEnabled = true);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not start microphone: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isTogglingMic = false);
+    }
+  }
+
   @override
   void dispose() {
+    if (_pitchGuideEnabled) {
+      unawaited(ref.read(audioEngineProvider).stopRecording());
+    }
     _controller.close();
     super.dispose();
   }
@@ -676,7 +859,21 @@ class _YoutubeKaraokePlayerPageState extends State<YoutubeKaraokePlayerPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Sing along')),
+      appBar: AppBar(
+        title: const Text('Sing along'),
+        actions: [
+          IconButton(
+            tooltip: _pitchGuideEnabled
+                ? 'Turn off live pitch guide'
+                : 'Turn on live pitch guide',
+            icon: Icon(
+              _pitchGuideEnabled ? Icons.mic_rounded : Icons.mic_none_rounded,
+              color: _pitchGuideEnabled ? const Color(0xFF4CAF50) : null,
+            ),
+            onPressed: _isTogglingMic ? null : _togglePitchGuide,
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
         children: [
@@ -690,6 +887,61 @@ class _YoutubeKaraokePlayerPageState extends State<YoutubeKaraokePlayerPage> {
                 aspectRatio: aspectRatio,
               );
             },
+          ),
+          const SizedBox(height: 14),
+          // Live Pitch Guide toggle + visualizer
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: _surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: _pitchGuideEnabled
+                    ? const Color(0xFF4CAF50).withValues(alpha: 0.5)
+                    : const Color(0xFF2D3345),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      _pitchGuideEnabled
+                          ? Icons.graphic_eq_rounded
+                          : Icons.mic_none_rounded,
+                      color: _pitchGuideEnabled
+                          ? const Color(0xFF4CAF50)
+                          : _violet,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _pitchGuideEnabled
+                            ? 'Live Pitch Meter Active'
+                            : 'Live Pitch Meter',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: _isTogglingMic ? null : _togglePitchGuide,
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: Text(_pitchGuideEnabled ? 'Stop Mic' : 'Enable Mic'),
+                    ),
+                  ],
+                ),
+                if (_pitchGuideEnabled) ...[
+                  const SizedBox(height: 10),
+                  const PitchVisualizer(),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: 18),
           Text(

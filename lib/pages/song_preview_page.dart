@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 import '../models/song.dart';
 import '../providers/auth_provider.dart';
 import '../providers/room_provider.dart';
+import '../services/local_storage_service.dart';
 import 'auth_page.dart';
 import 'room_lobby_page.dart';
+import 'singing_page.dart';
 
 class SongPreviewPage extends ConsumerStatefulWidget {
   final Song song;
@@ -60,6 +63,8 @@ class _SongPreviewPageState extends ConsumerState<SongPreviewPage> {
   @override
   Widget build(BuildContext context) {
     final song = widget.song;
+    final favorites = ref.watch(favoritesProvider).asData?.value ?? const {};
+    final isFavorite = favorites.contains(song.id);
 
     return Scaffold(
       backgroundColor: const Color(0xFF0A0C14),
@@ -111,8 +116,19 @@ class _SongPreviewPageState extends ConsumerState<SongPreviewPage> {
             ),
             actions: [
               IconButton(
+                tooltip:
+                    isFavorite ? 'Remove from Favorites' : 'Add to Favorites',
+                icon: Icon(
+                  isFavorite
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  color: isFavorite ? const Color(0xFFFF6B81) : Colors.white,
+                ),
+                onPressed: () => _toggleFavorite(song),
+              ),
+              IconButton(
                 icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
-                onPressed: () => _showSongOptions(context),
+                onPressed: () => _showSongOptions(context, isFavorite),
               ),
             ],
           ),
@@ -203,17 +219,37 @@ class _SongPreviewPageState extends ConsumerState<SongPreviewPage> {
                 const SizedBox(height: 24),
 
                 // Action Buttons
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => _startSoloPractice(context),
+                    icon: const Icon(Icons.mic_rounded, size: 20),
+                    label: const Text('Sing Solo (Free)'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF4CAF50),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
-                      child: FilledButton.icon(
+                      child: OutlinedButton.icon(
                         onPressed: () => _openCasualRoom(context),
-                        icon: const Icon(Icons.mic_rounded, size: 20),
-                        label: const Text('Sing Casual'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF4CAF50),
+                        icon: const Icon(Icons.groups_rounded, size: 20),
+                        label: const Text('Casual Room'),
+                        style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          side: const BorderSide(
+                            color: Color(0xFF2D3345),
+                            width: 1.5,
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 15),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -235,7 +271,7 @@ class _SongPreviewPageState extends ConsumerState<SongPreviewPage> {
                             color: Color(0xFF9B7BFF),
                             width: 1.5,
                           ),
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(vertical: 15),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -257,10 +293,10 @@ class _SongPreviewPageState extends ConsumerState<SongPreviewPage> {
                   const SizedBox(height: 16),
                   _buildInfoSection(
                     'MIDI Reference',
-                    'This song has a MIDI reference track for pitch guidance during practice.',
+                    'This song includes a MIDI pitch reference track for live guidance.',
                     icon: Icons.music_note_rounded,
-                    actionLabel: 'Download',
-                    onAction: () {},
+                    actionLabel: 'Practice',
+                    onAction: () => _startSoloPractice(context),
                   ),
                 ],
               ],
@@ -379,40 +415,74 @@ class _SongPreviewPageState extends ConsumerState<SongPreviewPage> {
     }
   }
 
-  void _showSongOptions(BuildContext context) {
+  void _startSoloPractice(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => SingingPage(song: widget.song)),
+    );
+  }
+
+  Future<void> _toggleFavorite(Song song) async {
+    await ref.read(favoritesProvider.notifier).toggle(song.id);
+    if (!mounted) return;
+    final isFav =
+        ref.read(favoritesProvider).asData?.value.contains(song.id) ?? false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isFav ? 'Added "${song.title}" to Favorites' : 'Removed from Favorites',
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _shareSong() async {
+    final text =
+        'Sing "${widget.song.title}" by ${widget.song.artist} with me on MiniOke!';
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Song invite copied to clipboard!')),
+    );
+  }
+
+  void _showSongOptions(BuildContext context, bool isFavorite) {
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF141722),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) => SafeArea(
+      builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(
-                Icons.favorite_border_rounded,
-                color: Colors.white,
+              leading: Icon(
+                isFavorite
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                color: isFavorite ? const Color(0xFFFF6B81) : Colors.white,
               ),
-              title: const Text(
-                'Add to Favorites',
-                style: TextStyle(color: Colors.white),
+              title: Text(
+                isFavorite ? 'Remove from Favorites' : 'Add to Favorites',
+                style: const TextStyle(color: Colors.white),
               ),
-              onTap: () => Navigator.pop(context),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _toggleFavorite(widget.song);
+              },
             ),
             ListTile(
               leading: const Icon(Icons.share_rounded, color: Colors.white),
-              title: const Text('Share', style: TextStyle(color: Colors.white)),
-              onTap: () => Navigator.pop(context),
-            ),
-            ListTile(
-              leading: const Icon(Icons.flag_rounded, color: Colors.white),
               title: const Text(
-                'Report',
+                'Copy Share Link',
                 style: TextStyle(color: Colors.white),
               ),
-              onTap: () => Navigator.pop(context),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _shareSong();
+              },
             ),
           ],
         ),

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:math' as math;
+import '../../models/audio_models.dart';
 import '../../providers/audio_provider.dart';
 
 class PitchVisualizer extends ConsumerWidget {
-  const PitchVisualizer({super.key});
+  final int? targetMidiNote;
+
+  const PitchVisualizer({this.targetMidiNote, super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -18,23 +21,30 @@ class PitchVisualizer extends ConsumerWidget {
   }
 
   Widget _buildStaticVisualizer() {
-    return Container(
-      height: 100,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: CustomPaint(
-        size: const Size(double.infinity, 100),
-        painter: _StaticPitchPainter(),
+    return RepaintBoundary(
+      child: Container(
+        height: 100,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: CustomPaint(
+          size: const Size(double.infinity, 100),
+          painter: _StaticPitchPainter(),
+        ),
       ),
     );
   }
 
   Widget _buildLiveVisualizer(PitchFrame frame) {
-    return Container(
-      height: 100,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: CustomPaint(
-        size: const Size(double.infinity, 100),
-        painter: _LivePitchPainter(frame: frame),
+    return RepaintBoundary(
+      child: Container(
+        height: 100,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: CustomPaint(
+          size: const Size(double.infinity, 100),
+          painter: _LivePitchPainter(
+            frame: frame,
+            targetMidiNote: targetMidiNote,
+          ),
+        ),
       ),
     );
   }
@@ -76,47 +86,64 @@ class _StaticPitchPainter extends CustomPainter {
 
 class _LivePitchPainter extends CustomPainter {
   final PitchFrame frame;
+  final int? targetMidiNote;
+  static const double _midiRange = 36.0; // 3 octaves (C3 to C6)
+  static const double _minMidi = 48.0; // C3
 
-  _LivePitchPainter({required this.frame});
+  _LivePitchPainter({required this.frame, this.targetMidiNote});
+
+  double _midiToY(double midi, Size size) {
+    final normalized = ((midi - _minMidi) / _midiRange).clamp(0.0, 1.0);
+    return size.height * (0.9 - normalized * 0.8);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final centerY = size.height / 2;
-    final midiRange = 48.0; // 4 octaves
-    const minMidi = 48.0; // C3
     // Background grid
     final gridPaint = Paint()
       ..color = const Color(0xFF141722)
       ..strokeWidth = 1;
 
+    final gridSpacing = size.height / 12;
     for (var i = 0; i <= 12; i++) {
-      final y = centerY + (i - 6) * (size.height / 12);
+      final y = centerY + (i - 6) * gridSpacing;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
 
-    // Center line
+    // Target zone indicator (dynamic if targetMidiNote is supplied)
+    final targetY = targetMidiNote != null
+        ? _midiToY(targetMidiNote!.toDouble(), size)
+        : centerY;
+    final targetPaint = Paint()
+      ..color = const Color(0xFF4CAF50).withValues(alpha: 0.14)
+      ..style = PaintingStyle.fill;
+    final targetHeight = size.height * 0.16;
+    canvas.drawRect(
+      Rect.fromLTWH(0, targetY - targetHeight / 2, size.width, targetHeight),
+      targetPaint,
+    );
+
     final centerPaint = Paint()
       ..color = const Color(0xFF9B7BFF).withValues(alpha: 0.5)
       ..strokeWidth = 1.5;
     canvas.drawLine(
-      Offset(0, centerY),
-      Offset(size.width, centerY),
+      Offset(0, targetY),
+      Offset(size.width, targetY),
       centerPaint,
     );
 
     // Pitch indicator
     if (frame.frequencyHz > 0 && frame.confidence > 0.3) {
       final midiNote = frame.midiNote;
-      final normalized = (midiNote - minMidi) / midiRange;
-      final clamped = normalized.clamp(0.0, 1.0);
-      final y = centerY + (0.5 - clamped) * size.height * 1.2;
+      final y = _midiToY(midiNote, size);
 
       // Current pitch dot
       final dotPaint = Paint()
         ..color = _getConfidenceColor(frame.confidence)
         ..style = PaintingStyle.fill;
 
-      canvas.drawCircle(Offset(size.width * 0.5, y), 12, dotPaint);
+      canvas.drawCircle(Offset(size.width * 0.5, y), 10, dotPaint);
 
       // Note label
       final noteName = _midiToNoteName(midiNote.round());
@@ -124,7 +151,7 @@ class _LivePitchPainter extends CustomPainter {
         text: TextSpan(
           text: noteName,
           style: const TextStyle(
-            fontSize: 18,
+            fontSize: 16,
             fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
@@ -134,8 +161,9 @@ class _LivePitchPainter extends CustomPainter {
       textPainter.layout();
       textPainter.paint(
         canvas,
-        Offset(size.width * 0.5 - textPainter.width / 2, y - 30),
+        Offset(size.width * 0.5 - textPainter.width / 2, y - 28),
       );
+      textPainter.dispose();
 
       // Cents deviation
       final cents = frame.centsDeviation.round();
@@ -149,7 +177,7 @@ class _LivePitchPainter extends CustomPainter {
         text: TextSpan(
           text: '${cents > 0 ? '+' : ''}$cents¢',
           style: TextStyle(
-            fontSize: 14,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
             color: centsColor,
           ),
@@ -159,20 +187,10 @@ class _LivePitchPainter extends CustomPainter {
       centsPainter.layout();
       centsPainter.paint(
         canvas,
-        Offset(size.width * 0.5 - centsPainter.width / 2, y + 18),
+        Offset(size.width * 0.5 - centsPainter.width / 2, y + 14),
       );
+      centsPainter.dispose();
     }
-
-    // Target zone indicator
-    final targetPaint = Paint()
-      ..color = const Color(0xFF4CAF50).withValues(alpha: 0.1)
-      ..style = PaintingStyle.fill;
-
-    final targetHeight = size.height * 0.15;
-    canvas.drawRect(
-      Rect.fromLTWH(0, centerY - targetHeight / 2, size.width, targetHeight),
-      targetPaint,
-    );
   }
 
   Color _getConfidenceColor(double confidence) {
@@ -202,5 +220,18 @@ class _LivePitchPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+  bool shouldRepaint(covariant CustomPainter oldDelegate) {
+    if (oldDelegate is! _LivePitchPainter) return true;
+    // Only repaint if frequency, confidence, or cents deviation changed significantly
+    const frequencyThreshold = 1.0; // Hz
+    const confidenceThreshold = 0.05;
+    const centsThreshold = 5.0;
+    return oldDelegate.targetMidiNote != targetMidiNote ||
+        (oldDelegate.frame.frequencyHz - frame.frequencyHz).abs() >
+            frequencyThreshold ||
+        (oldDelegate.frame.confidence - frame.confidence).abs() >
+            confidenceThreshold ||
+        (oldDelegate.frame.centsDeviation - frame.centsDeviation).abs() >
+            centsThreshold;
+  }
 }

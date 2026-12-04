@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/room.dart';
 import '../models/song.dart';
+import '../models/user_profile.dart';
 import '../providers/auth_provider.dart';
 import '../providers/room_provider.dart';
 import '../services/supabase_service.dart';
@@ -20,6 +22,7 @@ class _RoomLobbyPageState extends ConsumerState<RoomLobbyPage> {
   Song? _song;
   String? _songLoadError;
   List<RoomParticipant> _participants = [];
+  Map<String, UserProfile> _profiles = {};
   bool _isHost = false;
   bool _isReady = false;
   bool _hasNavigatedToSinging = false;
@@ -77,16 +80,37 @@ class _RoomLobbyPageState extends ConsumerState<RoomLobbyPage> {
                   participant.userId == currentUserId && participant.isReady,
             );
           });
+          _loadParticipantProfiles(participants);
         });
       },
     );
   }
 
+  Future<void> _loadParticipantProfiles(
+    List<RoomParticipant> participants,
+  ) async {
+    final missingIds = participants
+        .map((p) => p.userId)
+        .where((id) => !_profiles.containsKey(id))
+        .toList();
+    if (missingIds.isEmpty) return;
+    try {
+      final fetched = await ref
+          .read(supabaseServiceProvider)
+          .getUserProfilesByIds(missingIds);
+      if (mounted && fetched.isNotEmpty) {
+        setState(() => _profiles = {..._profiles, ...fetched});
+      }
+    } catch (_) {
+      // Non-critical: falls back to slot labels
+    }
+  }
+
   void _handleRoomUpdate(Room room) {
     if (!mounted) return;
-    if (room.state != RoomState.singing() ||
-        _song == null ||
-        _hasNavigatedToSinging) {
+    final shouldStart =
+        room.state == RoomState.singing() || room.state == RoomState.countdown();
+    if (!shouldStart || _song == null || _hasNavigatedToSinging) {
       return;
     }
 
@@ -142,11 +166,40 @@ class _RoomLobbyPageState extends ConsumerState<RoomLobbyPage> {
                             color: Colors.white,
                           ),
                         ),
-                        Text(
-                          'Room ${room.code}',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF969BAA),
+                        InkWell(
+                          onTap: () async {
+                            final invite =
+                                'Join my MiniOke room! Code: ${room.code} (minioke://room/${room.code})';
+                            await Clipboard.setData(
+                              ClipboardData(text: invite),
+                            );
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Room ${room.code} invite link copied!',
+                                ),
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          },
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Room ${room.code}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Color(0xFF969BAA),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Icon(
+                                Icons.copy_rounded,
+                                size: 14,
+                                color: Color(0xFF9B7BFF),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -234,11 +287,15 @@ class _RoomLobbyPageState extends ConsumerState<RoomLobbyPage> {
                         separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (context, index) {
                           if (index < _participants.length) {
+                            final participant = _participants[index];
+                            final profile = _profiles[participant.userId];
                             return _ParticipantSlot(
-                              participant: _participants[index],
-                              isHost: _participants[index].slot == 0,
+                              participant: participant,
+                              displayName:
+                                  profile?.displayName ?? profile?.username,
+                              isHost: participant.slot == 0,
                               isCurrentUser:
-                                  _participants[index].userId ==
+                                  participant.userId ==
                                   ref.read(currentUserProvider)?.id,
                             );
                           }
@@ -370,8 +427,10 @@ class _RoomLobbyPageState extends ConsumerState<RoomLobbyPage> {
   }
 
   Widget _buildStartButton() {
+    final minPlayers = widget.room.isCasual ? 1 : 2;
+    final hasEnoughPlayers = _participants.length >= minPlayers;
     final allReady =
-        _participants.length >= 2 &&
+        hasEnoughPlayers &&
         _participants.every((p) => p.isReady || p.slot == 0);
 
     return Padding(
@@ -392,11 +451,11 @@ class _RoomLobbyPageState extends ConsumerState<RoomLobbyPage> {
             ).withValues(alpha: 0.3),
           ),
           child: Text(
-            _participants.length < 2
+            !hasEnoughPlayers
                 ? 'Waiting for opponent...'
                 : allReady
-                ? 'Start Match'
-                : 'Waiting for players to ready up',
+                    ? (widget.room.isCasual ? 'Start Singing' : 'Start Match')
+                    : 'Waiting for players to ready up',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
         ),
@@ -451,11 +510,13 @@ class _ParticipantSlot extends StatelessWidget {
     required this.participant,
     required this.isHost,
     required this.isCurrentUser,
+    this.displayName,
   });
 
   final RoomParticipant participant;
   final bool isHost;
   final bool isCurrentUser;
+  final String? displayName;
 
   @override
   Widget build(BuildContext context) {
@@ -492,7 +553,9 @@ class _ParticipantSlot extends StatelessWidget {
                 Row(
                   children: [
                     Text(
-                      isCurrentUser ? 'You' : 'Player ${participant.slot + 1}',
+                      isCurrentUser
+                          ? (displayName != null ? '$displayName (You)' : 'You')
+                          : (displayName ?? 'Player ${participant.slot + 1}'),
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         color: Colors.white,

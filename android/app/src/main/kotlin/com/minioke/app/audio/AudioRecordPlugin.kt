@@ -3,6 +3,8 @@ package com.minioke.app.audio
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
@@ -34,6 +36,7 @@ class AudioRecordPlugin private constructor(
     private var methodChannel: MethodChannel? = null
     private var eventChannel: EventChannel? = null
     private var eventSink: EventChannel.EventSink? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var recordingService: AudioRecordingService? = null
     private var serviceConnection: android.content.ServiceConnection? = null
     private var isBound = false
@@ -161,11 +164,15 @@ class AudioRecordPlugin private constructor(
                     "confidence" to pitchResult.confidence,
                     "rms" to pitchResult.rms
                 )
-                eventSink?.success(map)
+                mainHandler.post {
+                    eventSink?.success(map)
+                }
             }
 
             override fun onError(error: String) {
-                eventSink?.error("RECORDING_ERROR", error, null)
+                mainHandler.post {
+                    eventSink?.error("RECORDING_ERROR", error, null)
+                }
             }
         })
 

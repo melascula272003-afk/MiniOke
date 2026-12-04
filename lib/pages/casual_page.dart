@@ -28,8 +28,7 @@ class _CasualPageState extends ConsumerState<CasualPage> {
 
   @override
   Widget build(BuildContext context) {
-    final authState = ref.watch(authStateChangesProvider);
-    final user = authState.asData?.value.session?.user;
+    final user = ref.watch(currentUserProvider);
 
     if (user == null) {
       return _buildAuthRequired(context);
@@ -195,7 +194,15 @@ class _CasualPageState extends ConsumerState<CasualPage> {
                       color: Colors.white,
                     ),
                   ),
-                  TextButton(onPressed: () {}, child: const Text('View All')),
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _selectedGenre = 'All';
+                        _searchController.clear();
+                      });
+                    },
+                    child: const Text('View All'),
+                  ),
                 ],
               ),
             ),
@@ -336,11 +343,69 @@ class _CasualPageState extends ConsumerState<CasualPage> {
     );
   }
 
-  void _createRoom() {
-    // Navigate to song selection then create room
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Select a song first to create a room')),
+  Future<void> _createRoom() async {
+    final songs = await ref.read(songsProvider(const SongFilter()).future);
+    if (!mounted) return;
+    if (songs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No songs available right now.')),
+      );
+      return;
+    }
+
+    final selected = await showModalBottomSheet<Song>(
+      context: context,
+      backgroundColor: const Color(0xFF141722),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Choose a Song for Casual Room',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: songs.length,
+                itemBuilder: (_, index) {
+                  final song = songs[index];
+                  return ListTile(
+                    leading: const Icon(
+                      Icons.music_note_rounded,
+                      color: Color(0xFF4CAF50),
+                    ),
+                    title: Text(
+                      song.title,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      '${song.artist} · ${song.genre}',
+                      style: const TextStyle(color: Color(0xFF969BAA)),
+                    ),
+                    onTap: () => Navigator.pop(sheetContext, song),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
+
+    if (selected != null && mounted) {
+      _createRoomWithSong(selected);
+    }
   }
 
   void _createRoomWithSong(Song song) async {
