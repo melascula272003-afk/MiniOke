@@ -15,7 +15,8 @@ import '../services/reference_note_generator.dart';
 class SupabaseService {
   final SupabaseClient? _supabaseClient;
 
-  // Simple in-memory cache for songs (key: filter hash, value: songs + timestamp)
+  // Bounded in-memory cache for songs (max 30 entries, 30s TTL)
+  static const int _maxSongsCacheEntries = 30;
   final Map<int, _CacheEntry<List<Song>>> _songsCache = {};
 
   SupabaseService(this._supabaseClient);
@@ -75,7 +76,11 @@ class SupabaseService {
     final songs = await query.range(offset, offset + limit - 1);
     final result = songs.map((e) => Song.fromJson(e)).toList();
 
-    // Update cache
+    // Prune expired entries and enforce bounded cache size
+    _songsCache.removeWhere((_, entry) => now - entry.timestamp >= 30000);
+    if (_songsCache.length >= _maxSongsCacheEntries) {
+      _songsCache.remove(_songsCache.keys.first);
+    }
     _songsCache[cacheKey] = _CacheEntry(data: result, timestamp: now);
 
     return result;

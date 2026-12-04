@@ -108,6 +108,11 @@ class _RoomLobbyPageState extends ConsumerState<RoomLobbyPage> {
 
   void _handleRoomUpdate(Room room) {
     if (!mounted) return;
+    final currentUserId = ref.read(currentUserProvider)?.id;
+    final updatedIsHost = currentUserId != null && room.hostId == currentUserId;
+    if (updatedIsHost != _isHost) {
+      setState(() => _isHost = updatedIsHost);
+    }
     final shouldStart =
         room.state == RoomState.singing() || room.state == RoomState.countdown();
     if (!shouldStart || _song == null || _hasNavigatedToSinging) {
