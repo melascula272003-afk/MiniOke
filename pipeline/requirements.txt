@@ -1,0 +1,7 @@
+# The pipeline runs with the Python standard library for dry runs and tests.
+# Install these only for real audio processing:
+# demucs>=4.0
+# ffmpeg (external binary, not pip)
+# librosa>=0.10
+# numpy
+# soundfile
