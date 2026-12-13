@@ -23,7 +23,11 @@ class ScoreEngine {
     final refNoteFreqs = _precomputeRefFrequencies(referenceNotes);
 
     // 1. Pitch Accuracy (0-100)
-    final pitchAccuracy = _calculatePitchAccuracy(pitchFrames, referenceNotes, refNoteFreqs);
+    final pitchAccuracy = _calculatePitchAccuracy(
+      pitchFrames,
+      referenceNotes,
+      refNoteFreqs,
+    );
 
     // 2. Timing Accuracy (0-100)
     final timingAccuracy = _calculateTimingAccuracy(
@@ -93,7 +97,8 @@ class ScoreEngine {
       }
 
       final refNote = refNotes[refIndex];
-      if (frame.timestamp < refNote.startTime || frame.timestamp >= refNote.endTime) {
+      if (frame.timestamp < refNote.startTime ||
+          frame.timestamp >= refNote.endTime) {
         continue;
       }
 
@@ -205,10 +210,12 @@ class ScoreEngine {
     final validFrames = <_ValidFrame>[];
     for (final frame in frames) {
       if (frame.confidence >= _minConfidence && frame.frequencyHz > 0) {
-        validFrames.add(_ValidFrame(
-          timestamp: frame.timestamp,
-          midiNote: 69 + 12 * log(frame.frequencyHz / 440) / ln2,
-        ));
+        validFrames.add(
+          _ValidFrame(
+            timestamp: frame.timestamp,
+            midiNote: 69 + 12 * log(frame.frequencyHz / 440) / ln2,
+          ),
+        );
       }
     }
 
@@ -245,8 +252,7 @@ class ScoreEngine {
 
     return 0;
   }
-
-  }
+}
 
 /// Lightweight frame for vibrato calculation
 class _ValidFrame {

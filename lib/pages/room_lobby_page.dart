@@ -114,7 +114,8 @@ class _RoomLobbyPageState extends ConsumerState<RoomLobbyPage> {
       setState(() => _isHost = updatedIsHost);
     }
     final shouldStart =
-        room.state == RoomState.singing() || room.state == RoomState.countdown();
+        room.state == RoomState.singing() ||
+        room.state == RoomState.countdown();
     if (!shouldStart || _song == null || _hasNavigatedToSinging) {
       return;
     }
@@ -459,8 +460,8 @@ class _RoomLobbyPageState extends ConsumerState<RoomLobbyPage> {
             !hasEnoughPlayers
                 ? 'Waiting for opponent...'
                 : allReady
-                    ? (widget.room.isCasual ? 'Start Singing' : 'Start Match')
-                    : 'Waiting for players to ready up',
+                ? (widget.room.isCasual ? 'Start Singing' : 'Start Match')
+                : 'Waiting for players to ready up',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
         ),

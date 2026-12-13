@@ -58,8 +58,8 @@ class _MicPermissionNotifier extends Notifier<MicPermission> {
 
 final micPermissionProvider =
     NotifierProvider<_MicPermissionNotifier, MicPermission>(
-  _MicPermissionNotifier.new,
-);
+      _MicPermissionNotifier.new,
+    );
 
 enum MicPermission { undetermined, granted, denied, permanentlyDenied }
 
@@ -76,10 +76,12 @@ class AudioEngine {
   final List<PitchFrame> _recordedFrames = [];
 
   // Native channels (Android / iOS)
-  final MethodChannel? _methodChannel =
-      kSupportsNativeAudio ? const MethodChannel(_methodChannelName) : null;
-  final EventChannel? _eventChannel =
-      kSupportsNativeAudio ? const EventChannel(_eventChannelName) : null;
+  final MethodChannel? _methodChannel = kSupportsNativeAudio
+      ? const MethodChannel(_methodChannelName)
+      : null;
+  final EventChannel? _eventChannel = kSupportsNativeAudio
+      ? const EventChannel(_eventChannelName)
+      : null;
   StreamSubscription<dynamic>? _eventSubscription;
 
   // Cross-platform Dart YIN stream (Web / Desktop)
@@ -135,8 +137,7 @@ class AudioEngine {
     }
 
     try {
-      _recordingStartTimeMs =
-          DateTime.now().millisecondsSinceEpoch.toDouble();
+      _recordingStartTimeMs = DateTime.now().millisecondsSinceEpoch.toDouble();
       final result = await _methodChannel!.invokeMethod<bool>(_startRecording);
       if (result == true) {
         _isRecording = true;

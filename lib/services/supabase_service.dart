@@ -43,12 +43,21 @@ class SupabaseService {
     required int offset,
   }) async {
     // Create a simple cache key from the parameters
-    final cacheKey = Object.hash(genre, language, difficulty, featured, search, limit, offset);
+    final cacheKey = Object.hash(
+      genre,
+      language,
+      difficulty,
+      featured,
+      search,
+      limit,
+      offset,
+    );
     final now = DateTime.now().millisecondsSinceEpoch;
 
     // Check cache
     final cached = _songsCache[cacheKey];
-    if (cached != null && now - cached.timestamp < 30000) { // 30 seconds
+    if (cached != null && now - cached.timestamp < 30000) {
+      // 30 seconds
       return cached.data;
     }
 
@@ -550,8 +559,10 @@ class SupabaseService {
       estimatedKey: estimatedKey,
     );
     final framesWithTarget = pitchFrames.map((frame) {
-      final targetNote =
-          ReferenceNoteGenerator.findTargetNote(referenceNotes, frame.timestamp);
+      final targetNote = ReferenceNoteGenerator.findTargetNote(
+        referenceNotes,
+        frame.timestamp,
+      );
       final targetFreq = targetNote?.frequencyHz ?? 0.0;
       return {
         'timestamp': frame.timestamp,
@@ -570,9 +581,7 @@ class SupabaseService {
         'difficulty': difficulty,
         'is_casual': isCasual,
       },
-      headers: {
-        'Authorization': 'Bearer ${session.accessToken}',
-      },
+      headers: {'Authorization': 'Bearer ${session.accessToken}'},
     );
 
     // Handle FunctionResponse - check for error in response data
@@ -591,7 +600,8 @@ class SupabaseService {
       score: (data['score'] as num).toInt(),
       breakdown: ScoreBreakdown(
         pitchAccuracy: (data['breakdown']['pitch_accuracy'] as num).toDouble(),
-        timingAccuracy: (data['breakdown']['timing_accuracy'] as num).toDouble(),
+        timingAccuracy: (data['breakdown']['timing_accuracy'] as num)
+            .toDouble(),
         stability: (data['breakdown']['stability'] as num).toDouble(),
         vibrato: (data['breakdown']['vibrato'] as num).toDouble(),
         total: (data['breakdown']['total'] as num).toInt(),
@@ -672,13 +682,8 @@ class SupabaseService {
     }
     final response = await _client.functions.invoke(
       'matchmaking',
-      body: {
-        'format': format,
-        'max_mmr_diff': maxMmrDiff,
-      },
-      headers: {
-        'Authorization': 'Bearer ${session.accessToken}',
-      },
+      body: {'format': format, 'max_mmr_diff': maxMmrDiff},
+      headers: {'Authorization': 'Bearer ${session.accessToken}'},
     );
     if (response.data is Map) {
       return Map<String, dynamic>.from(response.data as Map);

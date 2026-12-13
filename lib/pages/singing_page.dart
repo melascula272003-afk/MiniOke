@@ -81,7 +81,8 @@ class _SingingPageState extends ConsumerState<SingingPage>
     if (lrcRaw != null && lrcRaw.trim().isNotEmpty) {
       _syncedLyrics = LrcParser.parse(lrcRaw);
     } else {
-      final plainLines = sampleSongLyrics[widget.song.id] ??
+      final plainLines =
+          sampleSongLyrics[widget.song.id] ??
           [
             '${widget.song.title} — ${widget.song.artist}',
             'Sing along to the melody and follow the pitch guide',
@@ -104,7 +105,10 @@ class _SingingPageState extends ConsumerState<SingingPage>
     final room = widget.room;
     final client = ref.read(supabaseClientProvider);
     final currentUser = ref.read(currentUserProvider);
-    if (room == null || !room.isCompetitive || client == null || currentUser == null) {
+    if (room == null ||
+        !room.isCompetitive ||
+        client == null ||
+        currentUser == null) {
       return;
     }
 
@@ -185,7 +189,8 @@ class _SingingPageState extends ConsumerState<SingingPage>
       return;
     }
 
-    final audioUrl = widget.backingAudioUrl ??
+    final audioUrl =
+        widget.backingAudioUrl ??
         (_isDirectAudioUrl(coverOrUrl) ? coverOrUrl : null);
     if (audioUrl != null && audioUrl.isNotEmpty) {
       _audioPlayer = AudioPlayer();
@@ -283,7 +288,9 @@ class _SingingPageState extends ConsumerState<SingingPage>
         if (elapsed >= widget.song.durationSeconds) {
           _songTimer?.cancel();
           _stopwatch.stop();
-          setState(() => _elapsedSeconds = widget.song.durationSeconds.toDouble());
+          setState(
+            () => _elapsedSeconds = widget.song.durationSeconds.toDouble(),
+          );
           _finishSong();
         } else {
           setState(() => _elapsedSeconds = elapsed);
@@ -332,16 +339,18 @@ class _SingingPageState extends ConsumerState<SingingPage>
       final pitchFrames = latencyOffsetSec == 0.0
           ? rawPitchFrames
           : rawPitchFrames
-              .map(
-                (f) => PitchFrame(
-                  timestamp:
-                      (f.timestamp + latencyOffsetSec).clamp(0.0, double.infinity),
-                  frequencyHz: f.frequencyHz,
-                  confidence: f.confidence,
-                  rms: f.rms,
-                ),
-              )
-              .toList(growable: false);
+                .map(
+                  (f) => PitchFrame(
+                    timestamp: (f.timestamp + latencyOffsetSec).clamp(
+                      0.0,
+                      double.infinity,
+                    ),
+                    frequencyHz: f.frequencyHz,
+                    confidence: f.confidence,
+                    rms: f.rms,
+                  ),
+                )
+                .toList(growable: false);
 
       final duration = _elapsedSeconds > 1.0
           ? _elapsedSeconds
@@ -417,7 +426,9 @@ class _SingingPageState extends ConsumerState<SingingPage>
       }
 
       // Always record session locally (0-cost offline history)
-      await ref.read(localSingHistoryProvider.notifier).record(
+      await ref
+          .read(localSingHistoryProvider.notifier)
+          .record(
             LocalSingSession(
               songId: widget.song.id,
               songTitle: widget.song.title,
@@ -430,8 +441,8 @@ class _SingingPageState extends ConsumerState<SingingPage>
               mode: room == null
                   ? 'solo'
                   : room.isCompetitive
-                      ? 'competitive'
-                      : 'casual',
+                  ? 'competitive'
+                  : 'casual',
               playedAt: DateTime.now(),
             ),
           );

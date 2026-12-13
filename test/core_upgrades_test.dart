@@ -86,36 +86,43 @@ void main() {
   });
 
   group('ScoreEngine', () {
-    test('scores accurately when pitch frames and reference notes use seconds', () {
-      final refNotes = [
-        const MidiNote(midiNote: 69, startTime: 0.0, endTime: 1.0), // A4 = 440Hz
-        const MidiNote(midiNote: 69, startTime: 1.0, endTime: 2.0),
-      ];
-      final pitchFrames = List<PitchFrame>.generate(
-        20,
-        (i) => PitchFrame(
-          timestamp: i * 0.1,
-          frequencyHz: 440.0,
-          confidence: 0.95,
-          rms: 0.2,
-        ),
-      );
-      final timingFrames = const [
-        TimingFrame(timestamp: 0.0, confidence: 0.9),
-        TimingFrame(timestamp: 1.0, confidence: 0.9),
-      ];
+    test(
+      'scores accurately when pitch frames and reference notes use seconds',
+      () {
+        final refNotes = [
+          const MidiNote(
+            midiNote: 69,
+            startTime: 0.0,
+            endTime: 1.0,
+          ), // A4 = 440Hz
+          const MidiNote(midiNote: 69, startTime: 1.0, endTime: 2.0),
+        ];
+        final pitchFrames = List<PitchFrame>.generate(
+          20,
+          (i) => PitchFrame(
+            timestamp: i * 0.1,
+            frequencyHz: 440.0,
+            confidence: 0.95,
+            rms: 0.2,
+          ),
+        );
+        final timingFrames = const [
+          TimingFrame(timestamp: 0.0, confidence: 0.9),
+          TimingFrame(timestamp: 1.0, confidence: 0.9),
+        ];
 
-      final result = ScoreEngine.calculateScore(
-        pitchFrames: pitchFrames,
-        timingFrames: timingFrames,
-        referenceNotes: refNotes,
-        songDuration: 2.0,
-      );
+        final result = ScoreEngine.calculateScore(
+          pitchFrames: pitchFrames,
+          timingFrames: timingFrames,
+          referenceNotes: refNotes,
+          songDuration: 2.0,
+        );
 
-      expect(result.pitchAccuracy, greaterThan(95));
-      expect(result.timingAccuracy, greaterThan(95));
-      expect(result.totalScore, greaterThanOrEqualTo(90));
-    });
+        expect(result.pitchAccuracy, greaterThan(95));
+        expect(result.timingAccuracy, greaterThan(95));
+        expect(result.totalScore, greaterThanOrEqualTo(90));
+      },
+    );
   });
 
   group('YouTube zero-cost helpers', () {
@@ -134,7 +141,9 @@ void main() {
 
     test('decodes HTML entities in YouTube titles', () {
       expect(
-        decodeHtmlEntities('Eraserheads &amp; Friends &#39;Live&#39; &quot;OPM&quot;'),
+        decodeHtmlEntities(
+          'Eraserheads &amp; Friends &#39;Live&#39; &quot;OPM&quot;',
+        ),
         'Eraserheads & Friends \'Live\' "OPM"',
       );
     });
@@ -191,74 +200,83 @@ void main() {
   });
 
   group('Supabase snake_case JSON deserialization (A1)', () {
-    test('Song.fromJson parses Postgres snake_case row with hex cover_color', () {
-      final song = Song.fromJson({
-        'id': 'song-001',
-        'title': 'Bituin',
-        'artist': 'Clara Sol',
-        'genre': 'OPM',
-        'language': 'Filipino',
-        'duration_seconds': 218,
-        'cover_color': 'FF573F9E',
-        'cover_url': null,
-        'is_featured': true,
-        'bpm': 92,
-        'difficulty': 'normal',
-        'midi_ref_path': 'tracks/bituin.mid',
-      });
-      expect(song.durationSeconds, 218);
-      expect(song.coverColor, 0xFF573F9E);
-      expect(song.isFeatured, isTrue);
-      expect(song.midiRefPath, 'tracks/bituin.mid');
-    });
+    test(
+      'Song.fromJson parses Postgres snake_case row with hex cover_color',
+      () {
+        final song = Song.fromJson({
+          'id': 'song-001',
+          'title': 'Bituin',
+          'artist': 'Clara Sol',
+          'genre': 'OPM',
+          'language': 'Filipino',
+          'duration_seconds': 218,
+          'cover_color': 'FF573F9E',
+          'cover_url': null,
+          'is_featured': true,
+          'bpm': 92,
+          'difficulty': 'normal',
+          'midi_ref_path': 'tracks/bituin.mid',
+        });
+        expect(song.durationSeconds, 218);
+        expect(song.coverColor, 0xFF573F9E);
+        expect(song.isFeatured, isTrue);
+        expect(song.midiRefPath, 'tracks/bituin.mid');
+      },
+    );
 
-    test('Rank.fromJson handles Postgres snake_case row with null peak fields', () {
-      final rank = Rank.fromJson({
-        'user_id': 'u-1',
-        'tier': 'Croak',
-        'division': 3,
-        'mmr': 1000,
-        'peak_mmr': null,
-        'peak_tier': null,
-        'season_id': 's-1',
-        'placement_remaining': 5,
-        'wins': 0,
-        'losses': 0,
-        'streak': 0,
-        'last_match_at': null,
-        'updated_at': '2026-12-04T00:00:00Z',
-      });
-      expect(rank.userId, 'u-1');
-      expect(rank.peakMmr, 1000);
-      expect(rank.peakTier, const RankTier.croak());
-    });
+    test(
+      'Rank.fromJson handles Postgres snake_case row with null peak fields',
+      () {
+        final rank = Rank.fromJson({
+          'user_id': 'u-1',
+          'tier': 'Croak',
+          'division': 3,
+          'mmr': 1000,
+          'peak_mmr': null,
+          'peak_tier': null,
+          'season_id': 's-1',
+          'placement_remaining': 5,
+          'wins': 0,
+          'losses': 0,
+          'streak': 0,
+          'last_match_at': null,
+          'updated_at': '2026-12-04T00:00:00Z',
+        });
+        expect(rank.userId, 'u-1');
+        expect(rank.peakMmr, 1000);
+        expect(rank.peakTier, const RankTier.croak());
+      },
+    );
 
-    test('Room.fromJson and UserProfile.fromJson parse snake_case Postgres rows', () {
-      final room = Room.fromJson({
-        'id': 'r-1',
-        'code': 'ABC123',
-        'type': 'casual',
-        'host_id': 'u-1',
-        'song_id': 'song-001',
-        'max_players': 2,
-        'state': 'waiting',
-        'settings': {'bestOf': 3},
-        'created_at': '2026-12-04T00:00:00Z',
-      });
-      expect(room.hostId, 'u-1');
-      expect(room.songId, 'song-001');
+    test(
+      'Room.fromJson and UserProfile.fromJson parse snake_case Postgres rows',
+      () {
+        final room = Room.fromJson({
+          'id': 'r-1',
+          'code': 'ABC123',
+          'type': 'casual',
+          'host_id': 'u-1',
+          'song_id': 'song-001',
+          'max_players': 2,
+          'state': 'waiting',
+          'settings': {'bestOf': 3},
+          'created_at': '2026-12-04T00:00:00Z',
+        });
+        expect(room.hostId, 'u-1');
+        expect(room.songId, 'song-001');
 
-      final profile = UserProfile.fromJson({
-        'id': 'u-1',
-        'username': 'singer1',
-        'display_name': 'Singer One',
-        'avatar_url': null,
-        'region': 'PH',
-        'bio': 'OPM fan',
-        'created_at': '2026-12-04T00:00:00Z',
-        'updated_at': '2026-12-04T00:00:00Z',
-      });
-      expect(profile.displayName, 'Singer One');
-    });
+        final profile = UserProfile.fromJson({
+          'id': 'u-1',
+          'username': 'singer1',
+          'display_name': 'Singer One',
+          'avatar_url': null,
+          'region': 'PH',
+          'bio': 'OPM fan',
+          'created_at': '2026-12-04T00:00:00Z',
+          'updated_at': '2026-12-04T00:00:00Z',
+        });
+        expect(profile.displayName, 'Singer One');
+      },
+    );
   });
 }

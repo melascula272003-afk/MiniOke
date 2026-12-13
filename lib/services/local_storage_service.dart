@@ -30,17 +30,17 @@ class LocalSingSession {
   });
 
   Map<String, dynamic> toJson() => {
-        'songId': songId,
-        'songTitle': songTitle,
-        'songArtist': songArtist,
-        'score': score,
-        'pitchAccuracy': pitchAccuracy,
-        'timingAccuracy': timingAccuracy,
-        'stabilityBonus': stabilityBonus,
-        'vibratoBonus': vibratoBonus,
-        'mode': mode,
-        'playedAt': playedAt.toIso8601String(),
-      };
+    'songId': songId,
+    'songTitle': songTitle,
+    'songArtist': songArtist,
+    'score': score,
+    'pitchAccuracy': pitchAccuracy,
+    'timingAccuracy': timingAccuracy,
+    'stabilityBonus': stabilityBonus,
+    'vibratoBonus': vibratoBonus,
+    'mode': mode,
+    'playedAt': playedAt.toIso8601String(),
+  };
 
   factory LocalSingSession.fromJson(Map<String, dynamic> json) {
     return LocalSingSession(
@@ -53,7 +53,8 @@ class LocalSingSession {
       stabilityBonus: (json['stabilityBonus'] as num?)?.toDouble() ?? 0,
       vibratoBonus: (json['vibratoBonus'] as num?)?.toDouble() ?? 0,
       mode: json['mode'] as String? ?? 'solo',
-      playedAt: DateTime.tryParse(json['playedAt'] as String? ?? '') ??
+      playedAt:
+          DateTime.tryParse(json['playedAt'] as String? ?? '') ??
           DateTime.now(),
     );
   }
@@ -207,8 +208,9 @@ class LocalStorageService {
     final prefs = await SharedPreferences.getInstance();
     final current = await getSingHistory();
     final updated = [session, ...current].take(_maxHistoryEntries).toList();
-    final encoded =
-        updated.map((item) => jsonEncode(item.toJson())).toList(growable: false);
+    final encoded = updated
+        .map((item) => jsonEncode(item.toJson()))
+        .toList(growable: false);
     await prefs.setStringList(_historyKey, encoded);
   }
 }
@@ -224,14 +226,14 @@ class FavoritesNotifier extends AsyncNotifier<Set<String>> {
   }
 
   Future<void> toggle(String songId) async {
-    final updated =
-        await ref.read(localStorageServiceProvider).toggleFavorite(songId);
+    final updated = await ref
+        .read(localStorageServiceProvider)
+        .toggleFavorite(songId);
     state = AsyncData(updated);
   }
 }
 
-final favoritesProvider =
-    AsyncNotifierProvider<FavoritesNotifier, Set<String>>(
+final favoritesProvider = AsyncNotifierProvider<FavoritesNotifier, Set<String>>(
   FavoritesNotifier.new,
 );
 
@@ -251,8 +253,8 @@ class LocalSingHistoryNotifier extends AsyncNotifier<List<LocalSingSession>> {
 
 final localSingHistoryProvider =
     AsyncNotifierProvider<LocalSingHistoryNotifier, List<LocalSingSession>>(
-  LocalSingHistoryNotifier.new,
-);
+      LocalSingHistoryNotifier.new,
+    );
 
 class LatencyOffsetNotifier extends AsyncNotifier<int> {
   @override
@@ -261,8 +263,9 @@ class LatencyOffsetNotifier extends AsyncNotifier<int> {
   }
 
   Future<void> setOffset(int offsetMs) async {
-    final saved =
-        await ref.read(localStorageServiceProvider).setLatencyOffsetMs(offsetMs);
+    final saved = await ref
+        .read(localStorageServiceProvider)
+        .setLatencyOffsetMs(offsetMs);
     state = AsyncData(saved);
   }
 }
@@ -278,19 +281,21 @@ class CustomSongsNotifier extends AsyncNotifier<List<Song>> {
   }
 
   Future<void> addSong(Song song) async {
-    final updated =
-        await ref.read(localStorageServiceProvider).addCustomSong(song);
+    final updated = await ref
+        .read(localStorageServiceProvider)
+        .addCustomSong(song);
     state = AsyncData(updated);
   }
 
   Future<void> removeSong(String songId) async {
-    final updated =
-        await ref.read(localStorageServiceProvider).removeCustomSong(songId);
+    final updated = await ref
+        .read(localStorageServiceProvider)
+        .removeCustomSong(songId);
     state = AsyncData(updated);
   }
 }
 
 final customSongsProvider =
     AsyncNotifierProvider<CustomSongsNotifier, List<Song>>(
-  CustomSongsNotifier.new,
-);
+      CustomSongsNotifier.new,
+    );

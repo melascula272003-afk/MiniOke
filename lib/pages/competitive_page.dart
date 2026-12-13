@@ -393,9 +393,9 @@ class _CompetitivePageState extends ConsumerState<CompetitivePage> {
       ref.invalidate(competitiveRoomsProvider);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Matchmaking unavailable: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Matchmaking unavailable: $e')));
     }
   }
 
@@ -471,9 +471,9 @@ class _CompetitivePageState extends ConsumerState<CompetitivePage> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to create match: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to create match: $e')));
     }
   }
 

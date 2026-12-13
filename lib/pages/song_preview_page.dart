@@ -116,8 +116,9 @@ class _SongPreviewPageState extends ConsumerState<SongPreviewPage> {
             ),
             actions: [
               IconButton(
-                tooltip:
-                    isFavorite ? 'Remove from Favorites' : 'Add to Favorites',
+                tooltip: isFavorite
+                    ? 'Remove from Favorites'
+                    : 'Add to Favorites',
                 icon: Icon(
                   isFavorite
                       ? Icons.favorite_rounded
@@ -416,9 +417,9 @@ class _SongPreviewPageState extends ConsumerState<SongPreviewPage> {
   }
 
   void _startSoloPractice(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => SingingPage(song: widget.song)),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => SingingPage(song: widget.song)));
   }
 
   Future<void> _toggleFavorite(Song song) async {
@@ -429,7 +430,9 @@ class _SongPreviewPageState extends ConsumerState<SongPreviewPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          isFav ? 'Added "${song.title}" to Favorites' : 'Removed from Favorites',
+          isFav
+              ? 'Added "${song.title}" to Favorites'
+              : 'Removed from Favorites',
         ),
         duration: const Duration(seconds: 2),
       ),

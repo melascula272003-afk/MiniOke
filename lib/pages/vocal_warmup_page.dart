@@ -54,9 +54,9 @@ class _VocalWarmupPageState extends ConsumerState<VocalWarmupPage> {
       _sub = engine.pitchStream.listen(_onFrame);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not start mic: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not start mic: $e')));
     }
   }
 
@@ -133,8 +133,8 @@ class _VocalWarmupPageState extends ConsumerState<VocalWarmupPage> {
                         color: i < _noteIndex || _isComplete
                             ? const Color(0xFF4CAF50).withValues(alpha: 0.25)
                             : i == _noteIndex
-                                ? const Color(0xFF9B7BFF).withValues(alpha: 0.3)
-                                : const Color(0xFF141722),
+                            ? const Color(0xFF9B7BFF).withValues(alpha: 0.3)
+                            : const Color(0xFF141722),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
                           color: i == _noteIndex && !_isComplete
@@ -158,9 +158,7 @@ class _VocalWarmupPageState extends ConsumerState<VocalWarmupPage> {
                   style: TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.w800,
-                    color: _isComplete
-                        ? const Color(0xFFB8F28B)
-                        : Colors.white,
+                    color: _isComplete ? const Color(0xFFB8F28B) : Colors.white,
                   ),
                 ),
               ),
@@ -181,9 +179,7 @@ class _VocalWarmupPageState extends ConsumerState<VocalWarmupPage> {
               const Spacer(),
               FilledButton.icon(
                 onPressed: _toggleTrainer,
-                icon: Icon(
-                  _isActive ? Icons.stop_rounded : Icons.mic_rounded,
-                ),
+                icon: Icon(_isActive ? Icons.stop_rounded : Icons.mic_rounded),
                 label: Text(
                   _isActive
                       ? 'Stop Warm-Up'

@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:async';
 import 'package:http/http.dart' as http;
 
-/// Creates an HTTP client configured with sensible timeouts and full header/body
+/// Creates an HTTP client with sensible timeouts and full header/body
 /// forwarding for IO platforms (Android, iOS, Desktop).
 http.Client createPlatformHttpClient() {
   final innerClient = HttpClient()
@@ -40,8 +40,9 @@ class _IoHttpClient extends http.BaseClient {
     return http.StreamedResponse(
       ioResponse,
       ioResponse.statusCode,
-      contentLength:
-          ioResponse.contentLength == -1 ? null : ioResponse.contentLength,
+      contentLength: ioResponse.contentLength == -1
+          ? null
+          : ioResponse.contentLength,
       request: request,
       headers: responseHeaders,
       isRedirect: ioResponse.isRedirect,

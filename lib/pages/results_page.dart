@@ -75,10 +75,12 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
 
     var resolvedOpponentScore = widget.opponentScore;
     if (match != null && currentUser != null && matchScores.isNotEmpty) {
-      final opponentId =
-          match.playerA == currentUser.id ? match.playerB : match.playerA;
-      final opponentMatches =
-          matchScores.where((s) => s.userId == opponentId).toList();
+      final opponentId = match.playerA == currentUser.id
+          ? match.playerB
+          : match.playerA;
+      final opponentMatches = matchScores
+          .where((s) => s.userId == opponentId)
+          .toList();
       if (opponentMatches.isNotEmpty) {
         resolvedOpponentScore = opponentMatches.last.totalScore;
       }
@@ -87,15 +89,12 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
     final resolvedIsWinner = isSolo
         ? widget.myScore >= 60
         : (match != null && match.isFinished && currentUser != null)
-            ? match.winnerId == currentUser.id
-            : widget.isWinner;
+        ? match.winnerId == currentUser.id
+        : widget.isWinner;
 
-    final int? resolvedMmrDelta =
-        (match != null && currentUser != null)
-            ? (match.playerA == currentUser.id
-                ? match.mmrDeltaA
-                : match.mmrDeltaB)
-            : null;
+    final int? resolvedMmrDelta = (match != null && currentUser != null)
+        ? (match.playerA == currentUser.id ? match.mmrDeltaA : match.mmrDeltaB)
+        : null;
 
     return Scaffold(
       backgroundColor: const Color(0xFF0A0C14),
@@ -174,30 +173,30 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
     final title = !widget.scoreAvailable
         ? 'PRACTICE COMPLETE'
         : isSolo
-            ? 'PERFORMANCE COMPLETE'
-            : isWaitingOpponent
-                ? 'SCORE SUBMITTED'
-                : isWinner
-                    ? 'VICTORY!'
-                    : 'DEFEAT';
+        ? 'PERFORMANCE COMPLETE'
+        : isWaitingOpponent
+        ? 'SCORE SUBMITTED'
+        : isWinner
+        ? 'VICTORY!'
+        : 'DEFEAT';
 
     final subtitle = !widget.scoreAvailable
         ? 'Session completed without scoring.'
         : isSolo
-            ? (widget.myScore >= 80
-                ? 'Awesome vocals! Saved to your local history.'
-                : 'Nice practice! Saved to your local history.')
-            : isWaitingOpponent
-                ? 'Waiting for opponent to finish...'
-                : isWinner
-                    ? 'You crushed it!'
-                    : 'Good effort, keep practicing!';
+        ? (widget.myScore >= 80
+              ? 'Awesome vocals! Saved to your local history.'
+              : 'Nice practice! Saved to your local history.')
+        : isWaitingOpponent
+        ? 'Waiting for opponent to finish...'
+        : isWinner
+        ? 'You crushed it!'
+        : 'Good effort, keep practicing!';
 
     final accentColor = !widget.scoreAvailable || isSolo || isWaitingOpponent
         ? const Color(0xFF9B7BFF)
         : isWinner
-            ? const Color(0xFFFFD700)
-            : const Color(0xFFF44336);
+        ? const Color(0xFFFFD700)
+        : const Color(0xFFF44336);
 
     return Column(
       children: [
@@ -228,8 +227,8 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
                   isSolo
                       ? Icons.music_note_rounded
                       : isWinner
-                          ? Icons.emoji_events_rounded
-                          : Icons.sports_esports_rounded,
+                      ? Icons.emoji_events_rounded
+                      : Icons.sports_esports_rounded,
                   size: 46,
                   color: Colors.white,
                 ),
@@ -237,10 +236,10 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
             );
           },
         ).animate().scale(
-              delay: 150.ms,
-              duration: 500.ms,
-              curve: Curves.elasticOut,
-            ),
+          delay: 150.ms,
+          duration: 500.ms,
+          curve: Curves.elasticOut,
+        ),
         const SizedBox(height: 18),
         Text(
           title,
@@ -271,7 +270,8 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: widget.song.coverUrl != null &&
+                child:
+                    widget.song.coverUrl != null &&
                         widget.song.coverUrl!.isNotEmpty
                     ? Image.network(
                         widget.song.coverUrl!,
@@ -322,7 +322,11 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
         ),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: const Icon(Icons.music_note_rounded, color: Colors.white70, size: 20),
+      child: const Icon(
+        Icons.music_note_rounded,
+        color: Colors.white70,
+        size: 20,
+      ),
     );
   }
 
@@ -435,8 +439,9 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
     final rankAsync = ref.watch(currentUserRankProvider);
     final rank = rankAsync.asData?.value;
     final tier = rank?.tier ?? RankTier.croak();
-    final divisionLabel =
-        tier.hasDivisions ? ' ${rank?.divisionLabel ?? ''}' : '';
+    final divisionLabel = tier.hasDivisions
+        ? ' ${rank?.divisionLabel ?? ''}'
+        : '';
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -512,10 +517,8 @@ class _ResultsPageState extends ConsumerState<ResultsPage>
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => SingingPage(
-                    room: widget.room,
-                    song: widget.song,
-                  ),
+                  builder: (_) =>
+                      SingingPage(room: widget.room, song: widget.song),
                 ),
               );
             },

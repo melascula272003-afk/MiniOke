@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Song {
 
- String get id; String get title; String get artist; String get genre; String get language; int get durationSeconds; int get coverColor; String? get coverUrl; bool get isFeatured; int? get bpm;@SongDifficultyConverter() SongDifficulty? get difficulty; String? get midiRefPath;
+ String get id; String get title; String get artist; String get genre; String get language; int get durationSeconds;@ColorIntConverter() int get coverColor; String? get coverUrl; bool get isFeatured; int? get bpm;@SongDifficultyConverter() SongDifficulty? get difficulty; String? get midiRefPath;
 /// Create a copy of Song
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -54,7 +54,7 @@ abstract mixin class $SongCopyWith<$Res>  {
   factory $SongCopyWith(Song value, $Res Function(Song) _then) = _$SongCopyWithImpl;
 @useResult
 $Res call({
- String id, String title, String artist, String genre, String language, int durationSeconds, int coverColor, String? coverUrl, bool isFeatured, int? bpm,@SongDifficultyConverter() SongDifficulty? difficulty, String? midiRefPath
+ String id, String title, String artist, String genre, String language, int durationSeconds,@ColorIntConverter() int coverColor, String? coverUrl, bool isFeatured, int? bpm,@SongDifficultyConverter() SongDifficulty? difficulty, String? midiRefPath
 });
 
 
@@ -179,7 +179,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String title,  String artist,  String genre,  String language,  int durationSeconds,  int coverColor,  String? coverUrl,  bool isFeatured,  int? bpm, @SongDifficultyConverter()  SongDifficulty? difficulty,  String? midiRefPath)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String title,  String artist,  String genre,  String language,  int durationSeconds, @ColorIntConverter()  int coverColor,  String? coverUrl,  bool isFeatured,  int? bpm, @SongDifficultyConverter()  SongDifficulty? difficulty,  String? midiRefPath)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Song() when $default != null:
 return $default(_that.id,_that.title,_that.artist,_that.genre,_that.language,_that.durationSeconds,_that.coverColor,_that.coverUrl,_that.isFeatured,_that.bpm,_that.difficulty,_that.midiRefPath);case _:
@@ -200,7 +200,7 @@ return $default(_that.id,_that.title,_that.artist,_that.genre,_that.language,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String title,  String artist,  String genre,  String language,  int durationSeconds,  int coverColor,  String? coverUrl,  bool isFeatured,  int? bpm, @SongDifficultyConverter()  SongDifficulty? difficulty,  String? midiRefPath)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String title,  String artist,  String genre,  String language,  int durationSeconds, @ColorIntConverter()  int coverColor,  String? coverUrl,  bool isFeatured,  int? bpm, @SongDifficultyConverter()  SongDifficulty? difficulty,  String? midiRefPath)  $default,) {final _that = this;
 switch (_that) {
 case _Song():
 return $default(_that.id,_that.title,_that.artist,_that.genre,_that.language,_that.durationSeconds,_that.coverColor,_that.coverUrl,_that.isFeatured,_that.bpm,_that.difficulty,_that.midiRefPath);}
@@ -217,7 +217,7 @@ return $default(_that.id,_that.title,_that.artist,_that.genre,_that.language,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String title,  String artist,  String genre,  String language,  int durationSeconds,  int coverColor,  String? coverUrl,  bool isFeatured,  int? bpm, @SongDifficultyConverter()  SongDifficulty? difficulty,  String? midiRefPath)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String title,  String artist,  String genre,  String language,  int durationSeconds, @ColorIntConverter()  int coverColor,  String? coverUrl,  bool isFeatured,  int? bpm, @SongDifficultyConverter()  SongDifficulty? difficulty,  String? midiRefPath)?  $default,) {final _that = this;
 switch (_that) {
 case _Song() when $default != null:
 return $default(_that.id,_that.title,_that.artist,_that.genre,_that.language,_that.durationSeconds,_that.coverColor,_that.coverUrl,_that.isFeatured,_that.bpm,_that.difficulty,_that.midiRefPath);case _:
@@ -232,7 +232,7 @@ return $default(_that.id,_that.title,_that.artist,_that.genre,_that.language,_th
 @JsonSerializable()
 
 class _Song implements Song {
-  const _Song({required this.id, required this.title, required this.artist, required this.genre, required this.language, required this.durationSeconds, required this.coverColor, this.coverUrl, required this.isFeatured, this.bpm, @SongDifficultyConverter() this.difficulty, this.midiRefPath});
+  const _Song({required this.id, required this.title, required this.artist, required this.genre, required this.language, required this.durationSeconds, @ColorIntConverter() required this.coverColor, this.coverUrl, required this.isFeatured, this.bpm, @SongDifficultyConverter() this.difficulty, this.midiRefPath});
   factory _Song.fromJson(Map<String, dynamic> json) => _$SongFromJson(json);
 
 @override final  String id;
@@ -241,7 +241,7 @@ class _Song implements Song {
 @override final  String genre;
 @override final  String language;
 @override final  int durationSeconds;
-@override final  int coverColor;
+@override@ColorIntConverter() final  int coverColor;
 @override final  String? coverUrl;
 @override final  bool isFeatured;
 @override final  int? bpm;
@@ -283,7 +283,7 @@ abstract mixin class _$SongCopyWith<$Res> implements $SongCopyWith<$Res> {
   factory _$SongCopyWith(_Song value, $Res Function(_Song) _then) = __$SongCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String title, String artist, String genre, String language, int durationSeconds, int coverColor, String? coverUrl, bool isFeatured, int? bpm,@SongDifficultyConverter() SongDifficulty? difficulty, String? midiRefPath
+ String id, String title, String artist, String genre, String language, int durationSeconds,@ColorIntConverter() int coverColor, String? coverUrl, bool isFeatured, int? bpm,@SongDifficultyConverter() SongDifficulty? difficulty, String? midiRefPath
 });
 
 

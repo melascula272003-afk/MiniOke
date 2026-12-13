@@ -506,7 +506,7 @@ String toString() {
 /// @nodoc
 mixin _$Rank {
 
- String get userId;@RankTierConverter() RankTier get tier; int get division; int get mmr; int get peakMmr;@RankTierConverter() RankTier get peakTier; String get seasonId; int get placementRemaining; int get wins; int get losses; int get streak; DateTime? get lastMatchAt; DateTime get updatedAt;
+ String get userId;@RankTierConverter() RankTier get tier; int get division; int get mmr; int get peakMmr;@NullableRankTierConverter() RankTier get peakTier; String get seasonId; int get placementRemaining; int get wins; int get losses; int get streak; DateTime? get lastMatchAt; DateTime get updatedAt;
 /// Create a copy of Rank
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -544,7 +544,7 @@ abstract mixin class $RankCopyWith<$Res>  {
   factory $RankCopyWith(Rank value, $Res Function(Rank) _then) = _$RankCopyWithImpl;
 @useResult
 $Res call({
- String userId,@RankTierConverter() RankTier tier, int division, int mmr, int peakMmr,@RankTierConverter() RankTier peakTier, String seasonId, int placementRemaining, int wins, int losses, int streak, DateTime? lastMatchAt, DateTime updatedAt
+ String userId,@RankTierConverter() RankTier tier, int division, int mmr, int peakMmr,@NullableRankTierConverter() RankTier peakTier, String seasonId, int placementRemaining, int wins, int losses, int streak, DateTime? lastMatchAt, DateTime updatedAt
 });
 
 
@@ -676,7 +676,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String userId, @RankTierConverter()  RankTier tier,  int division,  int mmr,  int peakMmr, @RankTierConverter()  RankTier peakTier,  String seasonId,  int placementRemaining,  int wins,  int losses,  int streak,  DateTime? lastMatchAt,  DateTime updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String userId, @RankTierConverter()  RankTier tier,  int division,  int mmr,  int peakMmr, @NullableRankTierConverter()  RankTier peakTier,  String seasonId,  int placementRemaining,  int wins,  int losses,  int streak,  DateTime? lastMatchAt,  DateTime updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Rank() when $default != null:
 return $default(_that.userId,_that.tier,_that.division,_that.mmr,_that.peakMmr,_that.peakTier,_that.seasonId,_that.placementRemaining,_that.wins,_that.losses,_that.streak,_that.lastMatchAt,_that.updatedAt);case _:
@@ -697,7 +697,7 @@ return $default(_that.userId,_that.tier,_that.division,_that.mmr,_that.peakMmr,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String userId, @RankTierConverter()  RankTier tier,  int division,  int mmr,  int peakMmr, @RankTierConverter()  RankTier peakTier,  String seasonId,  int placementRemaining,  int wins,  int losses,  int streak,  DateTime? lastMatchAt,  DateTime updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String userId, @RankTierConverter()  RankTier tier,  int division,  int mmr,  int peakMmr, @NullableRankTierConverter()  RankTier peakTier,  String seasonId,  int placementRemaining,  int wins,  int losses,  int streak,  DateTime? lastMatchAt,  DateTime updatedAt)  $default,) {final _that = this;
 switch (_that) {
 case _Rank():
 return $default(_that.userId,_that.tier,_that.division,_that.mmr,_that.peakMmr,_that.peakTier,_that.seasonId,_that.placementRemaining,_that.wins,_that.losses,_that.streak,_that.lastMatchAt,_that.updatedAt);}
@@ -714,7 +714,7 @@ return $default(_that.userId,_that.tier,_that.division,_that.mmr,_that.peakMmr,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String userId, @RankTierConverter()  RankTier tier,  int division,  int mmr,  int peakMmr, @RankTierConverter()  RankTier peakTier,  String seasonId,  int placementRemaining,  int wins,  int losses,  int streak,  DateTime? lastMatchAt,  DateTime updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String userId, @RankTierConverter()  RankTier tier,  int division,  int mmr,  int peakMmr, @NullableRankTierConverter()  RankTier peakTier,  String seasonId,  int placementRemaining,  int wins,  int losses,  int streak,  DateTime? lastMatchAt,  DateTime updatedAt)?  $default,) {final _that = this;
 switch (_that) {
 case _Rank() when $default != null:
 return $default(_that.userId,_that.tier,_that.division,_that.mmr,_that.peakMmr,_that.peakTier,_that.seasonId,_that.placementRemaining,_that.wins,_that.losses,_that.streak,_that.lastMatchAt,_that.updatedAt);case _:
@@ -729,20 +729,20 @@ return $default(_that.userId,_that.tier,_that.division,_that.mmr,_that.peakMmr,_
 @JsonSerializable()
 
 class _Rank implements Rank {
-  const _Rank({required this.userId, @RankTierConverter() required this.tier, required this.division, required this.mmr, required this.peakMmr, @RankTierConverter() required this.peakTier, required this.seasonId, required this.placementRemaining, required this.wins, required this.losses, required this.streak, this.lastMatchAt, required this.updatedAt});
+  const _Rank({required this.userId, @RankTierConverter() required this.tier, this.division = 3, this.mmr = 1000, this.peakMmr = 1000, @NullableRankTierConverter() this.peakTier = const RankTier.croak(), required this.seasonId, this.placementRemaining = 5, this.wins = 0, this.losses = 0, this.streak = 0, this.lastMatchAt, required this.updatedAt});
   factory _Rank.fromJson(Map<String, dynamic> json) => _$RankFromJson(json);
 
 @override final  String userId;
 @override@RankTierConverter() final  RankTier tier;
-@override final  int division;
-@override final  int mmr;
-@override final  int peakMmr;
-@override@RankTierConverter() final  RankTier peakTier;
+@override@JsonKey() final  int division;
+@override@JsonKey() final  int mmr;
+@override@JsonKey() final  int peakMmr;
+@override@JsonKey()@NullableRankTierConverter() final  RankTier peakTier;
 @override final  String seasonId;
-@override final  int placementRemaining;
-@override final  int wins;
-@override final  int losses;
-@override final  int streak;
+@override@JsonKey() final  int placementRemaining;
+@override@JsonKey() final  int wins;
+@override@JsonKey() final  int losses;
+@override@JsonKey() final  int streak;
 @override final  DateTime? lastMatchAt;
 @override final  DateTime updatedAt;
 
@@ -781,7 +781,7 @@ abstract mixin class _$RankCopyWith<$Res> implements $RankCopyWith<$Res> {
   factory _$RankCopyWith(_Rank value, $Res Function(_Rank) _then) = __$RankCopyWithImpl;
 @override @useResult
 $Res call({
- String userId,@RankTierConverter() RankTier tier, int division, int mmr, int peakMmr,@RankTierConverter() RankTier peakTier, String seasonId, int placementRemaining, int wins, int losses, int streak, DateTime? lastMatchAt, DateTime updatedAt
+ String userId,@RankTierConverter() RankTier tier, int division, int mmr, int peakMmr,@NullableRankTierConverter() RankTier peakTier, String seasonId, int placementRemaining, int wins, int losses, int streak, DateTime? lastMatchAt, DateTime updatedAt
 });
 
 

@@ -380,8 +380,9 @@ class _RankPageState extends ConsumerState<RankPage>
                     selected: _leaderboardScope == scope.$1,
                     onSelected: (_) =>
                         setState(() => _leaderboardScope = scope.$1),
-                    selectedColor:
-                        const Color(0xFF9B7BFF).withValues(alpha: 0.25),
+                    selectedColor: const Color(
+                      0xFF9B7BFF,
+                    ).withValues(alpha: 0.25),
                     backgroundColor: const Color(0xFF141722),
                     labelStyle: TextStyle(
                       color: _leaderboardScope == scope.$1
@@ -425,8 +426,7 @@ class _RankPageState extends ConsumerState<RankPage>
                   ),
                   const SizedBox(height: 8),
                   TextButton(
-                    onPressed: () =>
-                        ref.invalidate(leaderboardProvider(query)),
+                    onPressed: () => ref.invalidate(leaderboardProvider(query)),
                     child: const Text('Retry'),
                   ),
                 ],
@@ -498,9 +498,9 @@ class _RankPageState extends ConsumerState<RankPage>
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not add friend: $error')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not add friend: $error')));
     }
   }
 
@@ -656,9 +656,9 @@ class _RankPageState extends ConsumerState<RankPage>
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const AuthPage()),
-                );
+                Navigator.of(
+                  context,
+                ).push(MaterialPageRoute(builder: (_) => const AuthPage()));
               },
               icon: const Icon(Icons.person_add_rounded),
               label: const Text('Sign Up / Sign In'),
@@ -711,10 +711,7 @@ class _SeasonStat extends StatelessWidget {
 }
 
 class _MatchHistoryTile extends StatelessWidget {
-  const _MatchHistoryTile({
-    required this.match,
-    required this.currentUserId,
-  });
+  const _MatchHistoryTile({required this.match, required this.currentUserId});
 
   final Match match;
   final String currentUserId;
@@ -729,8 +726,8 @@ class _MatchHistoryTile extends StatelessWidget {
     final statusColor = isDraw
         ? const Color(0xFF969BAA)
         : isWin
-            ? const Color(0xFF4CAF50)
-            : const Color(0xFFF44336);
+        ? const Color(0xFF4CAF50)
+        : const Color(0xFFF44336);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),

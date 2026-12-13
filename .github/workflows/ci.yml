@@ -121,12 +121,14 @@ jobs:
       - name: Generate code
         run: dart run build_runner build --delete-conflicting-outputs
 
+      - name: Verify generated code is committed
+        run: git diff --exit-code -- lib
+
       - name: Analyze
         run: flutter analyze --fatal-infos
 
       - name: Format check
-        continue-on-error: true
-        run: dart format --output=none --set-exit-if-changed .
+        run: dart format --output=none --set-exit-if-changed lib test
 
   test:
     name: Test

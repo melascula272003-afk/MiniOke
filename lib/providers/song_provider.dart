@@ -63,8 +63,9 @@ class SongFilter {
   }) {
     return SongFilter(
       genre: identical(genre, _unset) ? this.genre : genre as String?,
-      language:
-          identical(language, _unset) ? this.language : language as String?,
+      language: identical(language, _unset)
+          ? this.language
+          : language as String?,
       difficulty: identical(difficulty, _unset)
           ? this.difficulty
           : difficulty as String?,

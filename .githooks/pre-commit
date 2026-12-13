@@ -1,0 +1,13 @@
+#!/bin/sh
+# Fast pre-commit checks. Enable once with:
+#   git config core.hooksPath .githooks
+set -e
+
+staged=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.dart$' || true)
+
+if [ -n "$staged" ]; then
+  dart format $staged
+  git add $staged
+fi
+
+flutter analyze

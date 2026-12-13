@@ -35,13 +35,13 @@ class PitchFrame {
   }
 
   Map<String, dynamic> toJson() => {
-        't': timestamp,
-        'hz': frequencyHz,
-        'conf': confidence,
-        'rms': rms,
-        'midi': midiNoteRounded,
-        'cents': centsDeviation.round(),
-      };
+    't': timestamp,
+    'hz': frequencyHz,
+    'conf': confidence,
+    'rms': rms,
+    'midi': midiNoteRounded,
+    'cents': centsDeviation.round(),
+  };
 
   /// Creates a PitchFrame from JSON (e.g., from native platform channel)
   factory PitchFrame.fromJson(Map<String, dynamic> json) {
@@ -107,11 +107,11 @@ class MidiNote {
   double get frequencyHz => (440 * pow(2, (midiNote - 69) / 12)).toDouble();
 
   Map<String, dynamic> toJson() => {
-        'midi': midiNote,
-        'start': startTime,
-        'end': endTime,
-        'vel': velocity,
-      };
+    'midi': midiNote,
+    'start': startTime,
+    'end': endTime,
+    'vel': velocity,
+  };
 
   factory MidiNote.fromJson(Map<String, dynamic> json) {
     return MidiNote(

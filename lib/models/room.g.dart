@@ -10,52 +10,52 @@ _Room _$RoomFromJson(Map<String, dynamic> json) => _Room(
   id: json['id'] as String,
   code: json['code'] as String,
   type: const RoomTypeConverter().fromJson(json['type'] as String),
-  hostId: json['hostId'] as String,
-  songId: json['songId'] as String,
-  maxPlayers: (json['maxPlayers'] as num?)?.toInt() ?? 2,
+  hostId: json['host_id'] as String,
+  songId: json['song_id'] as String,
+  maxPlayers: (json['max_players'] as num?)?.toInt() ?? 2,
   state: const RoomStateConverter().fromJson(json['state'] as String),
   settings: const RoomSettingsConverter().fromJson(
     json['settings'] as Map<String, dynamic>,
   ),
-  createdAt: DateTime.parse(json['createdAt'] as String),
-  startedAt: json['startedAt'] == null
+  createdAt: DateTime.parse(json['created_at'] as String),
+  startedAt: json['started_at'] == null
       ? null
-      : DateTime.parse(json['startedAt'] as String),
-  endedAt: json['endedAt'] == null
+      : DateTime.parse(json['started_at'] as String),
+  endedAt: json['ended_at'] == null
       ? null
-      : DateTime.parse(json['endedAt'] as String),
+      : DateTime.parse(json['ended_at'] as String),
 );
 
 Map<String, dynamic> _$RoomToJson(_Room instance) => <String, dynamic>{
   'id': instance.id,
   'code': instance.code,
   'type': const RoomTypeConverter().toJson(instance.type),
-  'hostId': instance.hostId,
-  'songId': instance.songId,
-  'maxPlayers': instance.maxPlayers,
+  'host_id': instance.hostId,
+  'song_id': instance.songId,
+  'max_players': instance.maxPlayers,
   'state': const RoomStateConverter().toJson(instance.state),
   'settings': const RoomSettingsConverter().toJson(instance.settings),
-  'createdAt': instance.createdAt.toIso8601String(),
-  'startedAt': instance.startedAt?.toIso8601String(),
-  'endedAt': instance.endedAt?.toIso8601String(),
+  'created_at': instance.createdAt.toIso8601String(),
+  'started_at': instance.startedAt?.toIso8601String(),
+  'ended_at': instance.endedAt?.toIso8601String(),
 };
 
 _RoomParticipant _$RoomParticipantFromJson(Map<String, dynamic> json) =>
     _RoomParticipant(
-      roomId: json['roomId'] as String,
-      userId: json['userId'] as String,
+      roomId: json['room_id'] as String,
+      userId: json['user_id'] as String,
       slot: (json['slot'] as num).toInt(),
-      joinedAt: DateTime.parse(json['joinedAt'] as String),
-      isReady: json['isReady'] as bool? ?? false,
-      connectionQuality: json['connectionQuality'] as String?,
+      joinedAt: DateTime.parse(json['joined_at'] as String),
+      isReady: json['is_ready'] as bool? ?? false,
+      connectionQuality: json['connection_quality'] as String?,
     );
 
 Map<String, dynamic> _$RoomParticipantToJson(_RoomParticipant instance) =>
     <String, dynamic>{
-      'roomId': instance.roomId,
-      'userId': instance.userId,
+      'room_id': instance.roomId,
+      'user_id': instance.userId,
       'slot': instance.slot,
-      'joinedAt': instance.joinedAt.toIso8601String(),
-      'isReady': instance.isReady,
-      'connectionQuality': instance.connectionQuality,
+      'joined_at': instance.joinedAt.toIso8601String(),
+      'is_ready': instance.isReady,
+      'connection_quality': instance.connectionQuality,
     };

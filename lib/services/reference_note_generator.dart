@@ -22,7 +22,9 @@ class ReferenceNoteGenerator {
     for (double t = 0; t < duration; t += 0.5) {
       // Vary notes around the key for a realistic melody
       final variation = sin(t * 7.3) * 5; // ±5 semitones
-      final midiNote = (baseMidi + variation.round()).clamp(48, 84).toInt(); // C3 to C6
+      final midiNote = (baseMidi + variation.round())
+          .clamp(48, 84)
+          .toInt(); // C3 to C6
       notes.add(
         MidiNote(
           midiNote: midiNote,
@@ -51,12 +53,14 @@ class ReferenceNoteGenerator {
     for (double t = 0; t < duration; t += 0.5) {
       final variation = sin(t * 7.3) * 5;
       final midiNote = (baseMidi + variation.round()).clamp(48, 84).toInt();
-      notes.add(MidiNote(
-        midiNote: midiNote,
-        startTime: t,
-        endTime: (t + 0.4).clamp(0, duration),
-        velocity: 100,
-      ));
+      notes.add(
+        MidiNote(
+          midiNote: midiNote,
+          startTime: t,
+          endTime: (t + 0.4).clamp(0, duration),
+          velocity: 100,
+        ),
+      );
     }
     return notes;
   }

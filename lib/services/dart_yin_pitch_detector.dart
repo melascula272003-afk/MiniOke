@@ -58,8 +58,9 @@ class DartYinPitchDetector {
     var runningSum = 0.0;
     for (var tau = 1; tau < tauMax; tau++) {
       runningSum += _yinBuffer[tau];
-      _yinBuffer[tau] =
-          runningSum > 0.0 ? _yinBuffer[tau] * tau / runningSum : 1.0;
+      _yinBuffer[tau] = runningSum > 0.0
+          ? _yinBuffer[tau] * tau / runningSum
+          : 1.0;
     }
 
     // Step 3: Absolute threshold

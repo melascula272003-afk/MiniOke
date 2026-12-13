@@ -34,9 +34,11 @@ class MidiParser {
     final rawNotes = <_RawNote>[];
 
     var offset = 8 + headerLength;
-    for (var trackIndex = 0;
-        trackIndex < numTracks && offset + 8 <= bytes.length;
-        trackIndex++) {
+    for (
+      var trackIndex = 0;
+      trackIndex < numTracks && offset + 8 <= bytes.length;
+      trackIndex++
+    ) {
       // Validate track header 'MTrk'
       if (bytes[offset] != 0x4D ||
           bytes[offset + 1] != 0x54 ||
@@ -76,7 +78,8 @@ class MidiParser {
           final lenVlq = _readVlq(bytes, offset, trackEnd);
           offset = lenVlq.nextOffset;
           if (metaType == 0x51 && lenVlq.value == 3 && offset + 3 <= trackEnd) {
-            final usPerQuarter = (bytes[offset] << 16) |
+            final usPerQuarter =
+                (bytes[offset] << 16) |
                 (bytes[offset + 1] << 8) |
                 bytes[offset + 2];
             if (usPerQuarter > 0) {
@@ -136,27 +139,30 @@ class MidiParser {
       var currentUsPerQuarter = 500000;
       for (final tempo in tempoEvents) {
         if (tempo.tick >= targetTick) break;
-        seconds += ((tempo.tick - lastTick) / ticksPerQuarter) *
+        seconds +=
+            ((tempo.tick - lastTick) / ticksPerQuarter) *
             (currentUsPerQuarter / 1000000.0);
         lastTick = tempo.tick;
         currentUsPerQuarter = tempo.usPerQuarter;
       }
-      seconds += ((targetTick - lastTick) / ticksPerQuarter) *
+      seconds +=
+          ((targetTick - lastTick) / ticksPerQuarter) *
           (currentUsPerQuarter / 1000000.0);
       return seconds;
     }
 
-    final notes = rawNotes
-        .map(
-          (n) => MidiNote(
-            midiNote: n.midiNote,
-            startTime: tickToSeconds(n.startTick),
-            endTime: tickToSeconds(n.endTick),
-            velocity: n.velocity,
-          ),
-        )
-        .toList()
-      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    final notes =
+        rawNotes
+            .map(
+              (n) => MidiNote(
+                midiNote: n.midiNote,
+                startTime: tickToSeconds(n.startTick),
+                endTime: tickToSeconds(n.endTick),
+                velocity: n.velocity,
+              ),
+            )
+            .toList()
+          ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
     return notes;
   }

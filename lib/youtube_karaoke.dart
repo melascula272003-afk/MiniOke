@@ -102,7 +102,8 @@ Future<YoutubeVideo> fetchYoutubeVideoOembed(
           channelTitle: decodeHtmlEntities(
             decoded['author_name'] as String? ?? 'YouTube',
           ),
-          thumbnailUrl: decoded['thumbnail_url'] as String? ??
+          thumbnailUrl:
+              decoded['thumbnail_url'] as String? ??
               'https://i.ytimg.com/vi/$videoId/mqdefault.jpg',
         );
       }
@@ -294,19 +295,22 @@ class YoutubeSearchController extends Notifier<AsyncValue<List<YoutubeVideo>>> {
     if (_service == null || _currentApiKey == null) return;
     _debounceTimer = Timer(const Duration(milliseconds: 500), () {
       state = const AsyncLoading();
-      _service!.search(trimmed).then(
-        (results) => state = AsyncData(results),
-        onError: (Object error, StackTrace stack) {
-          state = AsyncError<List<YoutubeVideo>>(error, stack);
-        },
-      );
+      _service!
+          .search(trimmed)
+          .then(
+            (results) => state = AsyncData(results),
+            onError: (Object error, StackTrace stack) {
+              state = AsyncError<List<YoutubeVideo>>(error, stack);
+            },
+          );
     });
   }
 }
 
-final youtubeSearchProvider = NotifierProvider<YoutubeSearchController, AsyncValue<List<YoutubeVideo>>>(
-  YoutubeSearchController.new,
-);
+final youtubeSearchProvider =
+    NotifierProvider<YoutubeSearchController, AsyncValue<List<YoutubeVideo>>>(
+      YoutubeSearchController.new,
+    );
 
 class YoutubeKaraokePage extends ConsumerStatefulWidget {
   const YoutubeKaraokePage({
@@ -517,9 +521,7 @@ class _YoutubeKaraokePageState extends ConsumerState<YoutubeKaraokePage> {
         searchAsync.when(
           loading: () => const SliverFillRemaining(
             hasScrollBody: false,
-            child: Center(
-              child: CircularProgressIndicator(color: _violet),
-            ),
+            child: Center(child: CircularProgressIndicator(color: _violet)),
           ),
           error: (error, _) => SliverPadding(
             padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
@@ -535,10 +537,7 @@ class _YoutubeKaraokePageState extends ConsumerState<YoutubeKaraokePage> {
                   ),
                 ),
                 onOpenKeySettings: () => _openCloudConsole(
-                  Uri.https(
-                    'console.cloud.google.com',
-                    '/apis/credentials',
-                  ),
+                  Uri.https('console.cloud.google.com', '/apis/credentials'),
                 ),
               ),
             ),
@@ -932,7 +931,9 @@ class _YoutubeKaraokePlayerPageState
                       style: FilledButton.styleFrom(
                         visualDensity: VisualDensity.compact,
                       ),
-                      child: Text(_pitchGuideEnabled ? 'Stop Mic' : 'Enable Mic'),
+                      child: Text(
+                        _pitchGuideEnabled ? 'Stop Mic' : 'Enable Mic',
+                      ),
                     ),
                   ],
                 ),

@@ -7,49 +7,56 @@ import 'providers/auth_provider.dart';
 import 'providers/room_provider.dart';
 import 'pages/home_page.dart';
 import 'pages/room_lobby_page.dart';
-import 'utils/certificate_pinning.dart';
+import 'services/observability.dart';
+import 'utils/http_client_factory.dart';
 
 /// Entry point for MiniOke
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+void main() {
+  Observability.runGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase from environment variables
-  final url = const String.fromEnvironment('SUPABASE_URL');
-  final publishableKey = const String.fromEnvironment(
-    'SUPABASE_PUBLISHABLE_KEY',
-  );
+    // Initialize Supabase from environment variables
+    final url = const String.fromEnvironment('SUPABASE_URL');
+    final publishableKey = const String.fromEnvironment(
+      'SUPABASE_PUBLISHABLE_KEY',
+    );
 
-  String? configurationError;
-  SupabaseClient? supabaseClient;
+    String? configurationError;
+    SupabaseClient? supabaseClient;
 
-  if (url.isNotEmpty != publishableKey.isNotEmpty) {
-    configurationError =
-        'Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to connect your database.';
-  } else if (url.isNotEmpty) {
-    try {
-      // Create HttpClient with certificate pinning for secure connections
-      final httpClient = CertificatePinning.createPinnedHttpClient();
+    if (url.isNotEmpty != publishableKey.isNotEmpty) {
+      configurationError =
+          'Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to connect your database.';
+    } else if (url.isNotEmpty) {
+      try {
+        final httpClient = AppHttpClient.create();
 
-      await Supabase.initialize(
-        url: url,
-        publishableKey: publishableKey,
-        httpClient: httpClient,
-      );
-      supabaseClient = Supabase.instance.client;
-    } on Exception catch (error) {
-      configurationError = 'Could not initialize Supabase: $error';
+        await Supabase.initialize(
+          url: url,
+          publishableKey: publishableKey,
+          httpClient: httpClient,
+        );
+        supabaseClient = Supabase.instance.client;
+      } on Exception catch (error) {
+        configurationError = 'Could not initialize Supabase: $error';
+      }
     }
-  }
 
-  runApp(
-    ProviderScope(
-      overrides: [
-        supabaseClientProvider.overrideWithValue(supabaseClient),
-        configurationErrorProvider.overrideWithValue(configurationError),
-      ],
-      child: const MiniOkeApp(),
-    ),
-  );
+    AppLog.info('MiniOke starting', {
+      'supabase_configured': supabaseClient != null,
+      'configuration_error': configurationError != null,
+    });
+
+    runApp(
+      ProviderScope(
+        overrides: [
+          supabaseClientProvider.overrideWithValue(supabaseClient),
+          configurationErrorProvider.overrideWithValue(configurationError),
+        ],
+        child: const MiniOkeApp(),
+      ),
+    );
+  });
 }
 
 class MiniOkeApp extends ConsumerWidget {
@@ -75,9 +82,8 @@ class MiniOkeApp extends ConsumerWidget {
               : uri.pathSegments[1];
           if (code.trim().length == 6) {
             return MaterialPageRoute<void>(
-              builder: (_) => _DeepLinkJoinRoomPage(
-                roomCode: code.trim().toUpperCase(),
-              ),
+              builder: (_) =>
+                  _DeepLinkJoinRoomPage(roomCode: code.trim().toUpperCase()),
             );
           }
         }

@@ -24,6 +24,7 @@ targets here.
 
 ```powershell
 flutter pub get
+git config core.hooksPath .githooks   # enables the pre-commit hook (format + analyze)
 ```
 
 ## Code generation (REQUIRED before analyze/test/build)
@@ -35,13 +36,14 @@ changes, which breaks compilation. Always regenerate first:
 dart run build_runner build --delete-conflicting-outputs
 ```
 
-Never hand-edit `*.freezed.dart` or `*.g.dart`.
+Never hand-edit `*.freezed.dart` or `*.g.dart`. Regenerated output must be
+committed: CI fails if `git diff -- lib` is non-empty after codegen.
 
 ## Lint, format, test
 
 ```powershell
 flutter analyze                 # lint (CI uses --fatal-infos)
-dart format .                   # format (CI currently does not enforce)
+dart format .                   # format (CI enforces lib/ and test/)
 flutter test                    # unit + widget tests
 flutter test --coverage         # writes coverage/lcov.info
 ```

@@ -51,10 +51,10 @@ class _HomePageState extends ConsumerState<HomePage> {
         bottom: false,
         child: switch (_tabIndex) {
           0 => _buildDiscoverBody(
-              isAuthenticated: isAuthenticated,
-              isOffline: isOffline,
-              configurationError: configurationError,
-            ),
+            isAuthenticated: isAuthenticated,
+            isOffline: isOffline,
+            configurationError: configurationError,
+          ),
           1 => const YoutubeKaraokePage(apiKey: _youtubeApiKey),
           2 => const RankPage(),
           _ => _buildProfileBody(),
@@ -118,7 +118,8 @@ class _HomePageState extends ConsumerState<HomePage> {
             padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
             sliver: SliverToBoxAdapter(
               child: _StatusBanner(
-                message: configurationError ??
+                message:
+                    configurationError ??
                     (isOffline
                         ? 'Offline mode active — sing solo, track scores, and save favorites free. Connect Supabase anytime for online multiplayer.'
                         : 'Sign in to access competitive mode, rankings, and cloud sync.'),
@@ -271,19 +272,15 @@ class _HomePageState extends ConsumerState<HomePage> {
   Widget _buildDiscoverSongSliver() {
     final favorites = ref.watch(favoritesProvider).asData?.value ?? const {};
     final isFavoritesFilter = _activeGenre == 'Favorites';
-    final queryGenre =
-        (_activeGenre == 'All' || isFavoritesFilter) ? null : _activeGenre;
+    final queryGenre = (_activeGenre == 'All' || isFavoritesFilter)
+        ? null
+        : _activeGenre;
     final querySearch = _searchController.text.trim().isEmpty
         ? null
         : _searchController.text.trim();
 
     final songsAsync = ref.watch(
-      songsProvider(
-        SongFilter(
-          genre: queryGenre,
-          search: querySearch,
-        ),
-      ),
+      songsProvider(SongFilter(genre: queryGenre, search: querySearch)),
     );
 
     return songsAsync.when(
@@ -322,8 +319,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                 message: isFavoritesFilter
                     ? 'No favorite songs yet. Tap the heart icon on any song to save it.'
                     : _searchController.text.isNotEmpty
-                        ? 'No songs match your search. Try another title or artist.'
-                        : 'No songs in this genre yet. Try another filter.',
+                    ? 'No songs match your search. Try another title or artist.'
+                    : 'No songs in this genre yet. Try another filter.',
               ),
             ),
           );
@@ -371,8 +368,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     final avgScore = localHistory.isEmpty
         ? 0
         : (localHistory.map((s) => s.score).reduce((a, b) => a + b) /
-                localHistory.length)
-            .round();
+                  localHistory.length)
+              .round();
 
     return CustomScrollView(
       slivers: [
@@ -405,8 +402,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                     children: [
                       CircleAvatar(
                         radius: 36,
-                        backgroundColor:
-                            const Color(0xFF9B7BFF).withValues(alpha: 0.2),
+                        backgroundColor: const Color(
+                          0xFF9B7BFF,
+                        ).withValues(alpha: 0.2),
                         child: const Icon(
                           Icons.person_rounded,
                           size: 36,
@@ -459,8 +457,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                               if (user.email != null)
                                 Text(
                                   user.email!,
-                                  style:
-                                      const TextStyle(color: Color(0xFF969BAA)),
+                                  style: const TextStyle(
+                                    color: Color(0xFF969BAA),
+                                  ),
                                 ),
                             ],
                           ),
@@ -488,8 +487,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                                   if (mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
-                                        content:
-                                            Text('Could not sign out: $error'),
+                                        content: Text(
+                                          'Could not sign out: $error',
+                                        ),
                                       ),
                                     );
                                   }
@@ -632,8 +632,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                             width: 42,
                             height: 42,
                             decoration: BoxDecoration(
-                              color: const Color(0xFF9B7BFF)
-                                  .withValues(alpha: 0.16),
+                              color: const Color(
+                                0xFF9B7BFF,
+                              ).withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Center(
@@ -694,7 +695,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                       ),
                       child: const Text(
                         'Privacy Policy',
-                        style: TextStyle(color: Color(0xFF969BAA), fontSize: 12),
+                        style: TextStyle(
+                          color: Color(0xFF969BAA),
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                     const Text('·', style: TextStyle(color: Color(0xFF969BAA))),
@@ -705,7 +709,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                       ),
                       child: const Text(
                         'Terms of Service',
-                        style: TextStyle(color: Color(0xFF969BAA), fontSize: 12),
+                        style: TextStyle(
+                          color: Color(0xFF969BAA),
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ],
@@ -750,9 +757,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   void _openSongPreview(Song song) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => SongPreviewPage(song: song)),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => SongPreviewPage(song: song)));
   }
 
   void _navigateToProfile() {
@@ -872,8 +879,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<void> _exportLocalBackup() async {
-    final json =
-        await ref.read(localStorageServiceProvider).exportBackupJson();
+    final json = await ref.read(localStorageServiceProvider).exportBackupJson();
     await Clipboard.setData(ClipboardData(text: json));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -932,9 +938,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   void _navigateToAuth() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const AuthPage()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const AuthPage()));
   }
 
   Future<void> _showEditProfileSheet(dynamic profile) async {
@@ -1001,16 +1007,18 @@ class _HomePageState extends ConsumerState<HomePage> {
 
     if (saved == true && mounted) {
       try {
-        await ref.read(userProfileNotifierProvider.notifier).updateProfile(
+        await ref
+            .read(userProfileNotifierProvider.notifier)
+            .updateProfile(
               displayName: displayNameController.text.trim(),
               bio: bioController.text.trim(),
               region: regionController.text.trim().toUpperCase(),
             );
         ref.invalidate(currentUserProfileProvider);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Profile updated!')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Profile updated!')));
         }
       } catch (error) {
         if (mounted) {
@@ -1086,10 +1094,7 @@ class _LatencyCalibrationCard extends ConsumerWidget {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({
-    required this.onSearchTap,
-    required this.onProfileTap,
-  });
+  const _TopBar({required this.onSearchTap, required this.onProfileTap});
 
   final VoidCallback onSearchTap;
   final VoidCallback onProfileTap;
