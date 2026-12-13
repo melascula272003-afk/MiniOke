@@ -435,6 +435,9 @@ class CatalogRepository {
     String? state,
     int? bytesTotal,
     int? bytesDone,
+    int? attempts,
+    DateTime? nextRetryAt,
+    bool clearRetryAt = false,
     String? error,
   }) async {
     await (_db.update(_db.downloadJobs)..where((t) => t.id.equals(id))).write(
@@ -444,6 +447,12 @@ class CatalogRepository {
             ? const Value.absent()
             : Value(bytesTotal),
         bytesDone: bytesDone == null ? const Value.absent() : Value(bytesDone),
+        attempts: attempts == null ? const Value.absent() : Value(attempts),
+        nextRetryAt: clearRetryAt
+            ? const Value(null)
+            : nextRetryAt == null
+            ? const Value.absent()
+            : Value(nextRetryAt),
         error: error == null ? const Value.absent() : Value(error),
         updatedAt: Value(DateTime.now()),
       ),
@@ -452,6 +461,38 @@ class CatalogRepository {
 
   Future<List<DownloadJobRow>> downloads() =>
       _db.select(_db.downloadJobs).get();
+
+  Future<DownloadJobRow?> downloadJob(String id) => (_db.select(
+    _db.downloadJobs,
+  )..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<DownloadJobRow?> nextPendingDownload({DateTime? now}) {
+    final current = now ?? DateTime.now();
+    return (_db.select(_db.downloadJobs)
+          ..where(
+            (t) =>
+                t.state.isIn(['queued', 'running', 'paused']) |
+                (t.state.equals('failed') &
+                    t.nextRetryAt.isNotNull() &
+                    t.nextRetryAt.isSmallerOrEqualValue(current)),
+          )
+          ..orderBy([(t) => OrderingTerm.asc(t.createdAt)])
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
+  Future<void> deleteDownloadJob(String id) =>
+      (_db.delete(_db.downloadJobs)..where((t) => t.id.equals(id))).go();
+
+  Future<AudioAssetRow?> getAudioAsset(String id) => (_db.select(
+    _db.audioAssets,
+  )..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<List<DownloadJobRow>> completedDownloadsOldestFirst() =>
+      (_db.select(_db.downloadJobs)
+            ..where((t) => t.state.equals('completed'))
+            ..orderBy([(t) => OrderingTerm.asc(t.updatedAt)]))
+          .get();
 
   // -------------------------------------------------------------------------
   // Settings & catalog metadata
