@@ -119,7 +119,7 @@ jobs:
         run: flutter pub get
 
       - name: Generate code
-        run: dart run build_runner build --delete-conflicting-outputs
+        run: dart run build_runner build
 
       - name: Verify generated code is committed
         run: git diff --exit-code -- lib

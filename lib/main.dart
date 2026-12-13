@@ -9,6 +9,7 @@ import 'pages/home_page.dart';
 import 'pages/room_lobby_page.dart';
 import 'services/observability.dart';
 import 'utils/http_client_factory.dart';
+import 'widgets/common/local_data_bootstrap.dart';
 
 /// Entry point for MiniOke
 void main() {
@@ -53,7 +54,7 @@ void main() {
           supabaseClientProvider.overrideWithValue(supabaseClient),
           configurationErrorProvider.overrideWithValue(configurationError),
         ],
-        child: const MiniOkeApp(),
+        child: const LocalDataBootstrap(child: MiniOkeApp()),
       ),
     );
   });

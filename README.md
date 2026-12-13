@@ -16,9 +16,13 @@
 
 ```powershell
 flutter pub get
-dart run build_runner build --delete-conflicting-outputs
+git config core.hooksPath .githooks   # optional pre-commit format + analyze
+dart run build_runner build
 flutter analyze
 flutter test
+
+# Content pipeline tests
+python -m unittest discover -s pipeline/tests -v
 ```
 
 Run with optional Supabase and YouTube Data API v3 keys:

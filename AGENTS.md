@@ -33,8 +33,10 @@ Freezed / json_serializable output is checked in. It can go stale after model
 changes, which breaks compilation. Always regenerate first:
 
 ```powershell
-dart run build_runner build --delete-conflicting-outputs
+dart run build_runner build
 ```
+
+(build_runner 2.17 removed `--delete-conflicting-outputs`; it is now ignored.)
 
 Never hand-edit `*.freezed.dart` or `*.g.dart`. Regenerated output must be
 committed: CI fails if `git diff -- lib` is non-empty after codegen.
@@ -80,13 +82,23 @@ supabase functions deploy <name>
 Read `supabase/SETUP.md` first: the Edge Functions are documented there as not
 production-ready.
 
-## Content pipeline (added in a later phase)
+## Content pipeline
 
-The licensed-content pipeline will live under `pipeline/`. Until it exists,
-never add audio or lyrics by hand without license metadata. Every track must
-carry `license_type`, `license_source`, `rights_holder`, and a proof/license ID
-(see the non-negotiable rules in `docs/AUDIT.md`). Do not scrape YouTube or any
-other service for audio.
+The licensed-content pipeline lives under `pipeline/` (see
+`pipeline/README.md`). Every track must carry `license_type`, `license_source`,
+`rights_holder`, and a proof/license ID or it is rejected. Do not scrape YouTube
+or any other service for audio.
+
+```powershell
+python -m unittest discover -s pipeline/tests -v
+python pipeline/ingest.py --source local --folder "D:\Music\Licensed" --target 20 --dry-run
+```
+
+## Local database
+
+SQLite (drift) with an FTS5 search index. Web needs `web/sqlite3.wasm` and
+`web/drift_worker.js` (committed). Schema changes require codegen and a new
+`schemaVersion` with a tested migration in `lib/data/local/app_database.dart`.
 
 ## Conventions
 

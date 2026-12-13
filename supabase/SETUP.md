@@ -37,7 +37,7 @@ supabase db push
 supabase migration up
 ```
 
-### Migration Order (10 total):
+### Migration Order (15 total):
 1. `202611030001_create_songs.sql` - Initial public song catalog
 2. `202611270001_profiles.sql` - User profiles
 3. `202611270002_songs.sql` - Song metadata and MIDI references
@@ -48,6 +48,11 @@ supabase migration up
 8. `202611270007_anticheat.sql` - Replay validation
 9. `202611280001_room_rpcs.sql` - Safe transactional room operations
 10. `202611280002_profile_bootstrap.sql` - Profile/rank creation for new accounts
+11. `202612030001_audit_fixes.sql` - Security and ranking fixes
+12. `202612030002_multiplayer_complete.sql` - Host transfer and abandoned matches
+13. `202612040001_phase2_fixes.sql` - Leaderboard uniqueness and maintenance RPCs
+14. `202612040002_track_c_features.sql` - Starter catalog and friends
+15. `202612130001_catalog_v2.sql` - License-aware catalog, manifest, user sync tables
 
 ## 4. Configure Auth Providers
 
