@@ -183,6 +183,8 @@ class History extends Table {
   IntColumn get score => integer().withDefault(const Constant(0))();
   RealColumn get pitchAccuracy => real().withDefault(const Constant(0))();
   RealColumn get timingAccuracy => real().withDefault(const Constant(0))();
+  RealColumn get stabilityBonus => real().withDefault(const Constant(0))();
+  RealColumn get vibratoBonus => real().withDefault(const Constant(0))();
   DateTimeColumn get playedAt => dateTime().withDefault(currentDateAndTime)();
   IntColumn get durationMs => integer().withDefault(const Constant(0))();
   BoolColumn get dirty => boolean().withDefault(const Constant(true))();

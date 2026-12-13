@@ -5064,6 +5064,30 @@ class $HistoryTable extends History
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _stabilityBonusMeta = const VerificationMeta(
+    'stabilityBonus',
+  );
+  @override
+  late final GeneratedColumn<double> stabilityBonus = GeneratedColumn<double>(
+    'stability_bonus',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _vibratoBonusMeta = const VerificationMeta(
+    'vibratoBonus',
+  );
+  @override
+  late final GeneratedColumn<double> vibratoBonus = GeneratedColumn<double>(
+    'vibrato_bonus',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _playedAtMeta = const VerificationMeta(
     'playedAt',
   );
@@ -5109,6 +5133,8 @@ class $HistoryTable extends History
     score,
     pitchAccuracy,
     timingAccuracy,
+    stabilityBonus,
+    vibratoBonus,
     playedAt,
     durationMs,
     dirty,
@@ -5168,6 +5194,24 @@ class $HistoryTable extends History
         ),
       );
     }
+    if (data.containsKey('stability_bonus')) {
+      context.handle(
+        _stabilityBonusMeta,
+        stabilityBonus.isAcceptableOrUnknown(
+          data['stability_bonus']!,
+          _stabilityBonusMeta,
+        ),
+      );
+    }
+    if (data.containsKey('vibrato_bonus')) {
+      context.handle(
+        _vibratoBonusMeta,
+        vibratoBonus.isAcceptableOrUnknown(
+          data['vibrato_bonus']!,
+          _vibratoBonusMeta,
+        ),
+      );
+    }
     if (data.containsKey('played_at')) {
       context.handle(
         _playedAtMeta,
@@ -5219,6 +5263,14 @@ class $HistoryTable extends History
         DriftSqlType.double,
         data['${effectivePrefix}timing_accuracy'],
       )!,
+      stabilityBonus: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}stability_bonus'],
+      )!,
+      vibratoBonus: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}vibrato_bonus'],
+      )!,
       playedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}played_at'],
@@ -5247,6 +5299,8 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
   final int score;
   final double pitchAccuracy;
   final double timingAccuracy;
+  final double stabilityBonus;
+  final double vibratoBonus;
   final DateTime playedAt;
   final int durationMs;
   final bool dirty;
@@ -5257,6 +5311,8 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
     required this.score,
     required this.pitchAccuracy,
     required this.timingAccuracy,
+    required this.stabilityBonus,
+    required this.vibratoBonus,
     required this.playedAt,
     required this.durationMs,
     required this.dirty,
@@ -5270,6 +5326,8 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
     map['score'] = Variable<int>(score);
     map['pitch_accuracy'] = Variable<double>(pitchAccuracy);
     map['timing_accuracy'] = Variable<double>(timingAccuracy);
+    map['stability_bonus'] = Variable<double>(stabilityBonus);
+    map['vibrato_bonus'] = Variable<double>(vibratoBonus);
     map['played_at'] = Variable<DateTime>(playedAt);
     map['duration_ms'] = Variable<int>(durationMs);
     map['dirty'] = Variable<bool>(dirty);
@@ -5284,6 +5342,8 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
       score: Value(score),
       pitchAccuracy: Value(pitchAccuracy),
       timingAccuracy: Value(timingAccuracy),
+      stabilityBonus: Value(stabilityBonus),
+      vibratoBonus: Value(vibratoBonus),
       playedAt: Value(playedAt),
       durationMs: Value(durationMs),
       dirty: Value(dirty),
@@ -5302,6 +5362,8 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
       score: serializer.fromJson<int>(json['score']),
       pitchAccuracy: serializer.fromJson<double>(json['pitchAccuracy']),
       timingAccuracy: serializer.fromJson<double>(json['timingAccuracy']),
+      stabilityBonus: serializer.fromJson<double>(json['stabilityBonus']),
+      vibratoBonus: serializer.fromJson<double>(json['vibratoBonus']),
       playedAt: serializer.fromJson<DateTime>(json['playedAt']),
       durationMs: serializer.fromJson<int>(json['durationMs']),
       dirty: serializer.fromJson<bool>(json['dirty']),
@@ -5317,6 +5379,8 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
       'score': serializer.toJson<int>(score),
       'pitchAccuracy': serializer.toJson<double>(pitchAccuracy),
       'timingAccuracy': serializer.toJson<double>(timingAccuracy),
+      'stabilityBonus': serializer.toJson<double>(stabilityBonus),
+      'vibratoBonus': serializer.toJson<double>(vibratoBonus),
       'playedAt': serializer.toJson<DateTime>(playedAt),
       'durationMs': serializer.toJson<int>(durationMs),
       'dirty': serializer.toJson<bool>(dirty),
@@ -5330,6 +5394,8 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
     int? score,
     double? pitchAccuracy,
     double? timingAccuracy,
+    double? stabilityBonus,
+    double? vibratoBonus,
     DateTime? playedAt,
     int? durationMs,
     bool? dirty,
@@ -5340,6 +5406,8 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
     score: score ?? this.score,
     pitchAccuracy: pitchAccuracy ?? this.pitchAccuracy,
     timingAccuracy: timingAccuracy ?? this.timingAccuracy,
+    stabilityBonus: stabilityBonus ?? this.stabilityBonus,
+    vibratoBonus: vibratoBonus ?? this.vibratoBonus,
     playedAt: playedAt ?? this.playedAt,
     durationMs: durationMs ?? this.durationMs,
     dirty: dirty ?? this.dirty,
@@ -5356,6 +5424,12 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
       timingAccuracy: data.timingAccuracy.present
           ? data.timingAccuracy.value
           : this.timingAccuracy,
+      stabilityBonus: data.stabilityBonus.present
+          ? data.stabilityBonus.value
+          : this.stabilityBonus,
+      vibratoBonus: data.vibratoBonus.present
+          ? data.vibratoBonus.value
+          : this.vibratoBonus,
       playedAt: data.playedAt.present ? data.playedAt.value : this.playedAt,
       durationMs: data.durationMs.present
           ? data.durationMs.value
@@ -5373,6 +5447,8 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
           ..write('score: $score, ')
           ..write('pitchAccuracy: $pitchAccuracy, ')
           ..write('timingAccuracy: $timingAccuracy, ')
+          ..write('stabilityBonus: $stabilityBonus, ')
+          ..write('vibratoBonus: $vibratoBonus, ')
           ..write('playedAt: $playedAt, ')
           ..write('durationMs: $durationMs, ')
           ..write('dirty: $dirty')
@@ -5388,6 +5464,8 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
     score,
     pitchAccuracy,
     timingAccuracy,
+    stabilityBonus,
+    vibratoBonus,
     playedAt,
     durationMs,
     dirty,
@@ -5402,6 +5480,8 @@ class SingHistoryRow extends DataClass implements Insertable<SingHistoryRow> {
           other.score == this.score &&
           other.pitchAccuracy == this.pitchAccuracy &&
           other.timingAccuracy == this.timingAccuracy &&
+          other.stabilityBonus == this.stabilityBonus &&
+          other.vibratoBonus == this.vibratoBonus &&
           other.playedAt == this.playedAt &&
           other.durationMs == this.durationMs &&
           other.dirty == this.dirty);
@@ -5414,6 +5494,8 @@ class HistoryCompanion extends UpdateCompanion<SingHistoryRow> {
   final Value<int> score;
   final Value<double> pitchAccuracy;
   final Value<double> timingAccuracy;
+  final Value<double> stabilityBonus;
+  final Value<double> vibratoBonus;
   final Value<DateTime> playedAt;
   final Value<int> durationMs;
   final Value<bool> dirty;
@@ -5425,6 +5507,8 @@ class HistoryCompanion extends UpdateCompanion<SingHistoryRow> {
     this.score = const Value.absent(),
     this.pitchAccuracy = const Value.absent(),
     this.timingAccuracy = const Value.absent(),
+    this.stabilityBonus = const Value.absent(),
+    this.vibratoBonus = const Value.absent(),
     this.playedAt = const Value.absent(),
     this.durationMs = const Value.absent(),
     this.dirty = const Value.absent(),
@@ -5437,6 +5521,8 @@ class HistoryCompanion extends UpdateCompanion<SingHistoryRow> {
     this.score = const Value.absent(),
     this.pitchAccuracy = const Value.absent(),
     this.timingAccuracy = const Value.absent(),
+    this.stabilityBonus = const Value.absent(),
+    this.vibratoBonus = const Value.absent(),
     this.playedAt = const Value.absent(),
     this.durationMs = const Value.absent(),
     this.dirty = const Value.absent(),
@@ -5450,6 +5536,8 @@ class HistoryCompanion extends UpdateCompanion<SingHistoryRow> {
     Expression<int>? score,
     Expression<double>? pitchAccuracy,
     Expression<double>? timingAccuracy,
+    Expression<double>? stabilityBonus,
+    Expression<double>? vibratoBonus,
     Expression<DateTime>? playedAt,
     Expression<int>? durationMs,
     Expression<bool>? dirty,
@@ -5462,6 +5550,8 @@ class HistoryCompanion extends UpdateCompanion<SingHistoryRow> {
       if (score != null) 'score': score,
       if (pitchAccuracy != null) 'pitch_accuracy': pitchAccuracy,
       if (timingAccuracy != null) 'timing_accuracy': timingAccuracy,
+      if (stabilityBonus != null) 'stability_bonus': stabilityBonus,
+      if (vibratoBonus != null) 'vibrato_bonus': vibratoBonus,
       if (playedAt != null) 'played_at': playedAt,
       if (durationMs != null) 'duration_ms': durationMs,
       if (dirty != null) 'dirty': dirty,
@@ -5476,6 +5566,8 @@ class HistoryCompanion extends UpdateCompanion<SingHistoryRow> {
     Value<int>? score,
     Value<double>? pitchAccuracy,
     Value<double>? timingAccuracy,
+    Value<double>? stabilityBonus,
+    Value<double>? vibratoBonus,
     Value<DateTime>? playedAt,
     Value<int>? durationMs,
     Value<bool>? dirty,
@@ -5488,6 +5580,8 @@ class HistoryCompanion extends UpdateCompanion<SingHistoryRow> {
       score: score ?? this.score,
       pitchAccuracy: pitchAccuracy ?? this.pitchAccuracy,
       timingAccuracy: timingAccuracy ?? this.timingAccuracy,
+      stabilityBonus: stabilityBonus ?? this.stabilityBonus,
+      vibratoBonus: vibratoBonus ?? this.vibratoBonus,
       playedAt: playedAt ?? this.playedAt,
       durationMs: durationMs ?? this.durationMs,
       dirty: dirty ?? this.dirty,
@@ -5516,6 +5610,12 @@ class HistoryCompanion extends UpdateCompanion<SingHistoryRow> {
     if (timingAccuracy.present) {
       map['timing_accuracy'] = Variable<double>(timingAccuracy.value);
     }
+    if (stabilityBonus.present) {
+      map['stability_bonus'] = Variable<double>(stabilityBonus.value);
+    }
+    if (vibratoBonus.present) {
+      map['vibrato_bonus'] = Variable<double>(vibratoBonus.value);
+    }
     if (playedAt.present) {
       map['played_at'] = Variable<DateTime>(playedAt.value);
     }
@@ -5540,6 +5640,8 @@ class HistoryCompanion extends UpdateCompanion<SingHistoryRow> {
           ..write('score: $score, ')
           ..write('pitchAccuracy: $pitchAccuracy, ')
           ..write('timingAccuracy: $timingAccuracy, ')
+          ..write('stabilityBonus: $stabilityBonus, ')
+          ..write('vibratoBonus: $vibratoBonus, ')
           ..write('playedAt: $playedAt, ')
           ..write('durationMs: $durationMs, ')
           ..write('dirty: $dirty, ')
@@ -12081,6 +12183,8 @@ typedef $$HistoryTableCreateCompanionBuilder =
       Value<int> score,
       Value<double> pitchAccuracy,
       Value<double> timingAccuracy,
+      Value<double> stabilityBonus,
+      Value<double> vibratoBonus,
       Value<DateTime> playedAt,
       Value<int> durationMs,
       Value<bool> dirty,
@@ -12094,6 +12198,8 @@ typedef $$HistoryTableUpdateCompanionBuilder =
       Value<int> score,
       Value<double> pitchAccuracy,
       Value<double> timingAccuracy,
+      Value<double> stabilityBonus,
+      Value<double> vibratoBonus,
       Value<DateTime> playedAt,
       Value<int> durationMs,
       Value<bool> dirty,
@@ -12136,6 +12242,16 @@ class $$HistoryTableFilterComposer
 
   ColumnFilters<double> get timingAccuracy => $composableBuilder(
     column: $table.timingAccuracy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get stabilityBonus => $composableBuilder(
+    column: $table.stabilityBonus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get vibratoBonus => $composableBuilder(
+    column: $table.vibratoBonus,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12194,6 +12310,16 @@ class $$HistoryTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get stabilityBonus => $composableBuilder(
+    column: $table.stabilityBonus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get vibratoBonus => $composableBuilder(
+    column: $table.vibratoBonus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get playedAt => $composableBuilder(
     column: $table.playedAt,
     builder: (column) => ColumnOrderings(column),
@@ -12238,6 +12364,16 @@ class $$HistoryTableAnnotationComposer
 
   GeneratedColumn<double> get timingAccuracy => $composableBuilder(
     column: $table.timingAccuracy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get stabilityBonus => $composableBuilder(
+    column: $table.stabilityBonus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get vibratoBonus => $composableBuilder(
+    column: $table.vibratoBonus,
     builder: (column) => column,
   );
 
@@ -12290,6 +12426,8 @@ class $$HistoryTableTableManager
                 Value<int> score = const Value.absent(),
                 Value<double> pitchAccuracy = const Value.absent(),
                 Value<double> timingAccuracy = const Value.absent(),
+                Value<double> stabilityBonus = const Value.absent(),
+                Value<double> vibratoBonus = const Value.absent(),
                 Value<DateTime> playedAt = const Value.absent(),
                 Value<int> durationMs = const Value.absent(),
                 Value<bool> dirty = const Value.absent(),
@@ -12301,6 +12439,8 @@ class $$HistoryTableTableManager
                 score: score,
                 pitchAccuracy: pitchAccuracy,
                 timingAccuracy: timingAccuracy,
+                stabilityBonus: stabilityBonus,
+                vibratoBonus: vibratoBonus,
                 playedAt: playedAt,
                 durationMs: durationMs,
                 dirty: dirty,
@@ -12314,6 +12454,8 @@ class $$HistoryTableTableManager
                 Value<int> score = const Value.absent(),
                 Value<double> pitchAccuracy = const Value.absent(),
                 Value<double> timingAccuracy = const Value.absent(),
+                Value<double> stabilityBonus = const Value.absent(),
+                Value<double> vibratoBonus = const Value.absent(),
                 Value<DateTime> playedAt = const Value.absent(),
                 Value<int> durationMs = const Value.absent(),
                 Value<bool> dirty = const Value.absent(),
@@ -12325,6 +12467,8 @@ class $$HistoryTableTableManager
                 score: score,
                 pitchAccuracy: pitchAccuracy,
                 timingAccuracy: timingAccuracy,
+                stabilityBonus: stabilityBonus,
+                vibratoBonus: vibratoBonus,
                 playedAt: playedAt,
                 durationMs: durationMs,
                 dirty: dirty,

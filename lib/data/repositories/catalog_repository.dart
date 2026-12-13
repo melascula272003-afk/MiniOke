@@ -365,6 +365,8 @@ class CatalogRepository {
     int score = 0,
     double pitchAccuracy = 0,
     double timingAccuracy = 0,
+    double stabilityBonus = 0,
+    double vibratoBonus = 0,
     int durationMs = 0,
     DateTime? playedAt,
   }) async {
@@ -379,6 +381,8 @@ class CatalogRepository {
             score: Value(score),
             pitchAccuracy: Value(pitchAccuracy),
             timingAccuracy: Value(timingAccuracy),
+            stabilityBonus: Value(stabilityBonus),
+            vibratoBonus: Value(vibratoBonus),
             durationMs: Value(durationMs),
             playedAt: Value(playedAt ?? DateTime.now()),
           ),

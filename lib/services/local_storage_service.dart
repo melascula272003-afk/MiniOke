@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../data/local/database_provider.dart';
 import '../models/song.dart';
 
 /// Represents a locally recorded singing session (0-cost offline persistence).
@@ -222,12 +223,12 @@ final localStorageServiceProvider = Provider<LocalStorageService>((ref) {
 class FavoritesNotifier extends AsyncNotifier<Set<String>> {
   @override
   Future<Set<String>> build() async {
-    return ref.read(localStorageServiceProvider).getFavorites();
+    return ref.read(catalogRepositoryProvider).favoriteIds();
   }
 
   Future<void> toggle(String songId) async {
     final updated = await ref
-        .read(localStorageServiceProvider)
+        .read(catalogRepositoryProvider)
         .toggleFavorite(songId);
     state = AsyncData(updated);
   }
@@ -239,15 +240,46 @@ final favoritesProvider = AsyncNotifierProvider<FavoritesNotifier, Set<String>>(
 
 class LocalSingHistoryNotifier extends AsyncNotifier<List<LocalSingSession>> {
   @override
-  Future<List<LocalSingSession>> build() async {
-    return ref.read(localStorageServiceProvider).getSingHistory();
+  Future<List<LocalSingSession>> build() => _load();
+
+  Future<List<LocalSingSession>> _load() async {
+    final repository = ref.read(catalogRepositoryProvider);
+    final rows = await repository.history(limit: 50);
+    final sessions = <LocalSingSession>[];
+    for (final row in rows) {
+      final song = await repository.getSong(row.songId);
+      sessions.add(
+        LocalSingSession(
+          songId: row.songId,
+          songTitle: song?.title ?? 'Unknown Song',
+          songArtist: song?.artist ?? 'Unknown Artist',
+          score: row.score,
+          pitchAccuracy: row.pitchAccuracy,
+          timingAccuracy: row.timingAccuracy,
+          stabilityBonus: row.stabilityBonus,
+          vibratoBonus: row.vibratoBonus,
+          mode: row.mode,
+          playedAt: row.playedAt,
+        ),
+      );
+    }
+    return sessions;
   }
 
   Future<void> record(LocalSingSession session) async {
-    await ref.read(localStorageServiceProvider).addSingSession(session);
-    state = AsyncData(
-      await ref.read(localStorageServiceProvider).getSingHistory(),
-    );
+    await ref
+        .read(catalogRepositoryProvider)
+        .addHistory(
+          songId: session.songId,
+          score: session.score,
+          pitchAccuracy: session.pitchAccuracy,
+          timingAccuracy: session.timingAccuracy,
+          stabilityBonus: session.stabilityBonus,
+          vibratoBonus: session.vibratoBonus,
+          mode: session.mode,
+          playedAt: session.playedAt,
+        );
+    state = AsyncData(await _load());
   }
 }
 
@@ -257,16 +289,22 @@ final localSingHistoryProvider =
     );
 
 class LatencyOffsetNotifier extends AsyncNotifier<int> {
+  static const settingKey = 'mic_latency_offset_ms';
+
   @override
   Future<int> build() async {
-    return ref.read(localStorageServiceProvider).getLatencyOffsetMs();
+    final raw = await ref
+        .read(catalogRepositoryProvider)
+        .getSetting(settingKey);
+    return (int.tryParse(raw ?? '') ?? 0).clamp(-250, 250);
   }
 
   Future<void> setOffset(int offsetMs) async {
-    final saved = await ref
-        .read(localStorageServiceProvider)
-        .setLatencyOffsetMs(offsetMs);
-    state = AsyncData(saved);
+    final clamped = offsetMs.clamp(-250, 250);
+    await ref
+        .read(catalogRepositoryProvider)
+        .setSetting(settingKey, '$clamped');
+    state = AsyncData(clamped);
   }
 }
 

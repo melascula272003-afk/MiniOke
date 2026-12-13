@@ -62,6 +62,8 @@ class LegacyDataMigrator {
         score: entry.score,
         pitchAccuracy: entry.pitchAccuracy,
         timingAccuracy: entry.timingAccuracy,
+        stabilityBonus: entry.stabilityBonus,
+        vibratoBonus: entry.vibratoBonus,
         playedAt: entry.playedAt,
       );
     }

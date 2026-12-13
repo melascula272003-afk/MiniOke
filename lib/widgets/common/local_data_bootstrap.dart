@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/catalog_sync_service.dart';
-import '../../data/local/database_provider.dart';
+import '../../providers/bootstrap_provider.dart';
+import '../../services/local_storage_service.dart';
 import '../../services/observability.dart';
 
 /// Runs the one-time SharedPreferences import and an initial catalog sync
@@ -35,6 +36,9 @@ class _LocalDataBootstrapState extends ConsumerState<LocalDataBootstrap> {
           'custom_songs': imported.customSongs,
           'history': imported.history,
         });
+        ref.invalidate(favoritesProvider);
+        ref.invalidate(localSingHistoryProvider);
+        ref.invalidate(latencyOffsetProvider);
       }
       final version = await ref.read(catalogSyncServiceProvider).sync();
       if (version != null) {
