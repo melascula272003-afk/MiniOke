@@ -97,10 +97,14 @@ class _LyricsRendererState extends State<LyricsRenderer> {
 class KaraokeLyricsRenderer extends StatefulWidget {
   final List<LyricLine> lines;
   final double currentTime;
+  final double fontSize;
+  final bool enableWordHighlight;
 
   const KaraokeLyricsRenderer({
     required this.lines,
     required this.currentTime,
+    this.fontSize = 20,
+    this.enableWordHighlight = true,
     super.key,
   });
 
@@ -171,6 +175,9 @@ class _KaraokeLyricsRendererState extends State<KaraokeLyricsRenderer> {
               text: line.text,
               progress: progress.clamp(0.0, 1.0),
               isActive: progress > 0 && progress < 1,
+              fontSize: widget.fontSize,
+              words: widget.enableWordHighlight ? line.words : const [],
+              currentTime: widget.currentTime,
             ),
           );
         },
@@ -192,7 +199,33 @@ class LyricLine {
   final double startTime;
   final double endTime;
 
+  /// Optional word-level timings (enhanced LRC `<mm:ss.xx>` tags).
+  final List<LyricWord> words;
+
   const LyricLine({
+    required this.text,
+    required this.startTime,
+    required this.endTime,
+    this.words = const [],
+  });
+
+  bool get hasWordTiming => words.isNotEmpty;
+
+  /// Index of the word being sung at [time], or -1.
+  int wordIndexAt(double time) {
+    for (var i = 0; i < words.length; i++) {
+      if (time >= words[i].startTime && time < words[i].endTime) return i;
+    }
+    return -1;
+  }
+}
+
+class LyricWord {
+  final String text;
+  final double startTime;
+  final double endTime;
+
+  const LyricWord({
     required this.text,
     required this.startTime,
     required this.endTime,
@@ -203,11 +236,17 @@ class _KaraokeLine extends StatelessWidget {
   final String text;
   final double progress;
   final bool isActive;
+  final double fontSize;
+  final List<LyricWord> words;
+  final double currentTime;
 
   const _KaraokeLine({
     required this.text,
     required this.progress,
     required this.isActive,
+    required this.fontSize,
+    required this.words,
+    required this.currentTime,
   });
 
   @override
@@ -220,14 +259,16 @@ class _KaraokeLine extends StatelessWidget {
             text,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 20,
+              fontSize: fontSize,
               fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
               color: Colors.white.withValues(alpha: isActive ? 0.3 : 0.15),
               height: 1.3,
             ),
           ),
-          // Progress text
-          if (isActive)
+          // Word-level highlight when timings exist, otherwise a progress mask.
+          if (isActive && words.isNotEmpty)
+            _buildWordHighlight()
+          else if (isActive)
             ShaderMask(
               shaderCallback: (bounds) => LinearGradient(
                 colors: [const Color(0xFF9B7BFF), const Color(0xFFB8F28B)],
@@ -237,12 +278,37 @@ class _KaraokeLine extends StatelessWidget {
               child: Text(
                 text,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 20,
+                style: TextStyle(
+                  fontSize: fontSize,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                   height: 1.3,
                 ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWordHighlight() {
+    return RichText(
+      textAlign: TextAlign.center,
+      text: TextSpan(
+        style: TextStyle(fontSize: fontSize, height: 1.3),
+        children: [
+          for (final word in words)
+            TextSpan(
+              text: '${word.text} ',
+              style: TextStyle(
+                color: currentTime >= word.endTime
+                    ? const Color(0xFF9B7BFF)
+                    : currentTime >= word.startTime
+                    ? const Color(0xFFB8F28B)
+                    : Colors.white.withValues(alpha: 0.45),
+                fontWeight: currentTime >= word.startTime
+                    ? FontWeight.w700
+                    : FontWeight.w400,
               ),
             ),
         ],

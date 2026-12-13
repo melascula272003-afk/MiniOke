@@ -49,6 +49,9 @@ class _SingingPageState extends ConsumerState<SingingPage>
   int _countdown = 3;
   double _elapsedSeconds = 0.0;
   int _keyTransposeSemitones = 0; // C2: -6 to +6 semitones
+  int _lyricsOffsetMs = 0;
+  double _lyricsFontSize = 20;
+  double _playbackSpeed = 1.0;
   bool _isCountdown = true;
   bool _isMicActive = false;
   bool _hasSubmittedScore = false;
@@ -764,6 +767,13 @@ class _SingingPageState extends ConsumerState<SingingPage>
                       color: Colors.white70,
                       iconSize: 22,
                     ),
+                    IconButton(
+                      tooltip: 'Lyrics & playback settings',
+                      onPressed: _showPlaybackSettings,
+                      icon: const Icon(Icons.tune_rounded),
+                      color: Colors.white70,
+                      iconSize: 22,
+                    ),
                   ],
                 ),
 
@@ -774,7 +784,8 @@ class _SingingPageState extends ConsumerState<SingingPage>
                   height: 120,
                   child: KaraokeLyricsRenderer(
                     lines: _syncedLyrics,
-                    currentTime: _elapsedSeconds,
+                    currentTime: _elapsedSeconds + _lyricsOffsetMs / 1000,
+                    fontSize: _lyricsFontSize,
                   ),
                 ),
 
@@ -814,6 +825,146 @@ class _SingingPageState extends ConsumerState<SingingPage>
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _applyPlaybackSpeed(double speed) async {
+    try {
+      await _audioPlayer?.setSpeed(speed);
+    } catch (_) {
+      // Unsupported on some web browsers; keep the UI value.
+    }
+    try {
+      await _ytController?.setPlaybackRate(speed);
+    } catch (_) {
+      // YouTube embeds may ignore rate changes; ignore.
+    }
+  }
+
+  Future<void> _showPlaybackSettings() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF141722),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 18, 22, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Lyrics & playback',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        setSheetState(() {
+                          _lyricsOffsetMs = 0;
+                          _lyricsFontSize = 20;
+                          _playbackSpeed = 1.0;
+                        });
+                        setState(() {});
+                        unawaited(_applyPlaybackSpeed(1.0));
+                      },
+                      child: const Text('Reset'),
+                    ),
+                  ],
+                ),
+                _settingsSlider(
+                  label: 'Lyric offset',
+                  valueLabel:
+                      '${_lyricsOffsetMs > 0 ? '+' : ''}$_lyricsOffsetMs ms',
+                  value: _lyricsOffsetMs.toDouble(),
+                  min: -1000,
+                  max: 1000,
+                  divisions: 40,
+                  onChanged: (value) {
+                    setSheetState(() => _lyricsOffsetMs = value.round());
+                    setState(() {});
+                  },
+                ),
+                _settingsSlider(
+                  label: 'Lyric font size',
+                  valueLabel: _lyricsFontSize.round().toString(),
+                  value: _lyricsFontSize,
+                  min: 14,
+                  max: 32,
+                  divisions: 18,
+                  onChanged: (value) {
+                    setSheetState(() => _lyricsFontSize = value);
+                    setState(() {});
+                  },
+                ),
+                _settingsSlider(
+                  label: 'Tempo',
+                  valueLabel: '${_playbackSpeed.toStringAsFixed(2)}x',
+                  value: _playbackSpeed,
+                  min: 0.7,
+                  max: 1.3,
+                  divisions: 12,
+                  onChanged: (value) {
+                    setSheetState(() => _playbackSpeed = value);
+                    setState(() {});
+                    unawaited(_applyPlaybackSpeed(value));
+                  },
+                ),
+                const Text(
+                  'Key shift moves the pitch guide. Tempo is applied to the backing track where the platform supports it.',
+                  style: TextStyle(fontSize: 12, color: Colors.white54),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _settingsSlider({
+    required String label,
+    required String valueLabel,
+    required double value,
+    required double min,
+    required double max,
+    required int divisions,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: 13, color: Colors.white70),
+              ),
+            ),
+            Text(
+              valueLabel,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        Slider(
+          value: value.clamp(min, max),
+          min: min,
+          max: max,
+          divisions: divisions,
+          onChanged: onChanged,
+        ),
+      ],
     );
   }
 
