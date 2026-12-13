@@ -12,6 +12,15 @@
 - **Synced `.lrc` Lyrics & `.mid` Pitch Reference:** Pure-Dart Standard MIDI File (SMF) parser and timestamped `.lrc` renderer, plus `just_audio` backing-track playback.
 - **Casual & Ranked 1v1 Multiplayer:** Create or join rooms by 6-char code or `minioke://room/CODE` invite links, Quick Ranked Matchmaking, BO1/BO3/BO5 series, Glicko-2 MMR, Global/Region/Friends leaderboards, and automated anti-cheat validation.
 
+## V2 Upgrade (in progress)
+
+The `upgrade/v2` branch is the karaoke-product upgrade. See
+[docs/AUDIT.md](docs/AUDIT.md) for the baseline, [docs/UPGRADE_PLAN.md](docs/UPGRADE_PLAN.md)
+for the roadmap, [CHANGELOG.md](CHANGELOG.md) for what has landed, and
+[docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) before shipping.
+Licensed content is ingested with the pipeline in `pipeline/` (see
+`pipeline/README.md`).
+
 ## Local Development
 
 ```powershell

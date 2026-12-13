@@ -715,6 +715,24 @@ class _HomePageState extends ConsumerState<HomePage> {
                         ),
                       ),
                     ),
+                    const Text('·', style: TextStyle(color: Color(0xFF969BAA))),
+                    TextButton(
+                      onPressed: () => showLicensePage(
+                        context: context,
+                        applicationName: 'MiniOke',
+                        applicationVersion: '2.0.0',
+                        applicationLegalese:
+                            'Song attributions are shown here as licensed '
+                            'tracks are added to the catalog.',
+                      ),
+                      child: const Text(
+                        'Licenses',
+                        style: TextStyle(
+                          color: Color(0xFF969BAA),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ],
