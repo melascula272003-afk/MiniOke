@@ -10,4 +10,7 @@
     <exclude domain="file" path="cache/" />
     <exclude domain="file" path="code_cache/" />
     <exclude domain="file" path="no_backup/" />
+    <!-- Auth sessions live in secure storage; never back them up -->
+    <exclude domain="sharedpref" path="FlutterSecureStorage" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage" />
 </full-backup-content>

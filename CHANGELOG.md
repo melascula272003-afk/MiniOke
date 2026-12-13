@@ -56,14 +56,15 @@ V2 upgrade branch: `upgrade/v2`. See `docs/AUDIT.md` for the baseline and
 
 - Confirmed no secrets are committed; keystore and `key.properties` remain
   gitignored.
+- Auth sessions now use platform secure storage (Keystore/Keychain/WebCrypto)
+  with a one-time migration from SharedPreferences; secure-storage prefs are
+  excluded from Android backup/transfer.
 - Removed Supabase CLI temp files from git tracking.
 - Direct dependencies checked against OSV: no known advisories at the
   audited versions.
 
 ### Known limitations
 
-- Auth tokens still use the supabase_flutter SharedPreferences store and
-  Android backup includes shared preferences (Phase 9 item).
 - Real audio key shift, mic monitoring/effects, voice recording/mixdown and
   guide-vocal playback are not implemented yet (need native DSP + a device).
 - No licensed catalog is bundled; the existing 16 songs remain unverified

@@ -8,6 +8,7 @@ import 'providers/room_provider.dart';
 import 'pages/home_page.dart';
 import 'pages/room_lobby_page.dart';
 import 'services/observability.dart';
+import 'services/secure_session_storage.dart';
 import 'utils/http_client_factory.dart';
 import 'widgets/common/local_data_bootstrap.dart';
 
@@ -36,6 +37,9 @@ void main() {
           url: url,
           publishableKey: publishableKey,
           httpClient: httpClient,
+          authOptions: FlutterAuthClientOptions(
+            localStorage: SecureLocalStorage(),
+          ),
         );
         supabaseClient = Supabase.instance.client;
       } on Exception catch (error) {
