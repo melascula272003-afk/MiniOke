@@ -20,6 +20,11 @@ No Android emulator or physical device is available in this workspace, and iOS
 builds require macOS. Web (Chrome) and Windows desktop are the only runnable
 targets here.
 
+Android builds on Windows use `kotlin.incremental=false` and
+`kotlin.compiler.execution.strategy=in-process` (see
+`android/gradle.properties`) because Kotlin's incremental cache can fail to
+close on this filesystem.
+
 ## Setup
 
 ```powershell
