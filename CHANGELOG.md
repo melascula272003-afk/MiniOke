@@ -26,6 +26,8 @@ V2 upgrade branch: `upgrade/v2`. See `docs/AUDIT.md` for the baseline and
 - **Richer lyric sync:** LRC metadata/offset tags, enhanced word timings,
   binary line lookup, word-level highlighting, lyric offset and font-size
   controls, and tempo control in the singing screen.
+- **Reference vocal contour:** `PitchContour`/`ContourScorer` for real-melody
+  scoring, plus pYIN contour extraction in the pipeline (best effort).
 - **Offline downloads core:** resumable DB-backed download queue with HTTP
   Range resume, SHA-256 verification, retry backoff, Wi-Fi-only guard,
   progress events, storage usage and LRU eviction.

@@ -67,9 +67,11 @@ JSON line per accepted track is appended to `pipeline/out/catalog.jsonl`.
 4. Demucs stem separation (instrumental + guide vocal).
 5. AAC transcode (instrumental 160k, guide 96k, 30 s preview).
 6. SHA-256 identity hash, duration probe.
-7. LRC validation (only with rights proof).
-8. Upload to storage (local folder by default, Supabase with `--upload`).
-9. Append to the catalog sink.
+7. Reference vocal contour (pYIN via librosa) written as JSON for client
+   scoring; skipped with a warning when librosa is not installed.
+8. LRC validation (only with rights proof).
+9. Upload to storage (local folder by default, Supabase with `--upload`).
+10. Append to the catalog sink.
 
 Processing is idempotent (content hash/state) and resumable; a rejected track is
 reported with reasons and never half-written.

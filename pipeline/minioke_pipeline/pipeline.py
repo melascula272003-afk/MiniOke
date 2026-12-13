@@ -165,6 +165,15 @@ class Pipeline:
             checksum = audio.sha256_file(instrumental_out)
             duration_ms = audio.probe_duration_ms(instrumental_out)
 
+            warnings: list[str] = []
+            contour_path: Path | None = None
+            try:
+                contour_path = audio.extract_pitch_contour(
+                    vocal, asset_dir / "reference_contour.json"
+                )
+            except audio.MissingToolError:
+                warnings.append("reference_contour_skipped (librosa not installed)")
+
             lyrics: str | None = None
             if track.lrc_path is not None:
                 lyrics = load_lrc(track.lrc_path)
@@ -180,9 +189,11 @@ class Pipeline:
                 instrumental_path=instrumental_out,
                 guide_vocal_path=guide_out,
                 preview_path=preview_out,
+                contour_path=contour_path,
                 checksum_sha256=checksum,
                 duration_ms=duration_ms,
                 lyrics=lyrics,
+                warnings=warnings,
             )
             if self.config.sink is not None:
                 self.config.sink.record(processed)

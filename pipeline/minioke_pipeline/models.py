@@ -83,6 +83,7 @@ class ProcessedTrack:
     instrumental_path: Path | None = None
     guide_vocal_path: Path | None = None
     preview_path: Path | None = None
+    contour_path: Path | None = None
     checksum_sha256: str = ""
     duration_ms: int = 0
     lyrics: str | None = None
@@ -99,6 +100,7 @@ class ProcessedTrack:
             "instrumental": str(self.instrumental_path or ""),
             "guide_vocal": str(self.guide_vocal_path or ""),
             "preview": str(self.preview_path or ""),
+            "reference_contour": str(self.contour_path or ""),
             "has_lyrics": self.lyrics is not None,
             "license": self.track.license.to_dict(),
             "warnings": self.warnings,

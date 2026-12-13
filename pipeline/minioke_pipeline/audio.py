@@ -125,6 +125,47 @@ def transcode_aac(source: Path, destination: Path, bitrate: str = "160k") -> Pat
     return destination
 
 
+def extract_pitch_contour(
+    vocal_stem: Path,
+    destination: Path,
+    min_midi: int = 36,
+    max_midi: int = 96,
+) -> Path:
+    """Writes the reference vocal contour (pYIN) as JSON for client scoring.
+
+    Requires librosa + numpy; raises MissingToolError when they are absent so
+    the caller can skip the step without failing the whole track.
+    """
+    try:
+        import librosa
+        import numpy as np
+    except ImportError as error:  # pragma: no cover - depends on environment
+        raise MissingToolError(
+            "librosa and numpy are required for contour extraction: "
+            "pip install librosa numpy"
+        ) from error
+
+    y, sr = librosa.load(str(vocal_stem), sr=22050, mono=True)
+    f0, voiced_flag, voiced_prob = librosa.pyin(
+        y,
+        fmin=librosa.midi_to_hz(min_midi),
+        fmax=librosa.midi_to_hz(max_midi),
+        sr=sr,
+        frame_length=2048,
+    )
+    times = librosa.times_like(f0, sr=sr)
+    points = [
+        [round(float(t), 4), round(float(librosa.hz_to_midi(f)), 4), round(float(p), 4)]
+        for t, f, p, voiced in zip(times, f0, voiced_prob, voiced_flag)
+        if voiced and np.isfinite(f)
+    ]
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(
+        json.dumps({"version": 1, "points": points}), encoding="utf-8"
+    )
+    return destination
+
+
 def make_preview(source: Path, destination: Path, seconds: int = 30) -> Path:
     ffmpeg = require_binary("ffmpeg")
     destination.parent.mkdir(parents=True, exist_ok=True)
