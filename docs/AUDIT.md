@@ -1,5 +1,8 @@
 # MiniOke Phase 0 Audit
 
+> **Historical snapshot (Phase 0).** This audit predates the v2 upgrade work.
+> Several findings are already fixed; see `CHANGELOG.md` and `docs/UPGRADE_PLAN.md`.
+
 - **Date:** 2026-12-13
 - **Repo:** `D:\MiniOke` (origin `https://github.com/melascula272003-afk/MiniOke.git`)
 - **Baseline commit:** `f7b99cd` on local `master` (tracks `origin/main`)
