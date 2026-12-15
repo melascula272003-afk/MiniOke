@@ -44,7 +44,7 @@ winget install GitHub.cli  # or: scoop install gh
 
 ### 1.2 Link Local Repo to Supabase
 ```bash
-cd "C:\Users\Renan Lumbao\Desktop\MiniOke"
+cd "D:\MiniOke"
 
 supabase login
 # Opens browser → authorize
@@ -53,22 +53,23 @@ supabase link --project-ref YOUR_PROJECT_REF
 # Creates .supabase/config.toml locally
 ```
 
-### 1.3 Run Migrations (All 10)
+### 1.3 Run Migrations (every file in `supabase/migrations`)
 ```bash
 supabase db push
 # Applies all files in supabase/migrations/ in order
 # Verify in Dashboard → SQL Editor → "Migrations" tab
 ```
 
-### 1.4 Create Storage Buckets
-```bash
-# Public buckets for CDN delivery
-supabase storage create song-covers --public
-supabase storage create song-audio --public
-supabase storage create midi-refs --public
+### 1.4 Storage Buckets
+`avatars`, `match-replays`, `midi-refs` and `song-audio` are created by the
+migrations. `song-audio` is **private** - licensed audio is delivered with
+short-lived signed URLs, never public links.
 
-# Verify in Dashboard → Storage → Buckets
+```bash
+# Verify in Dashboard → Storage → Buckets (no manual creation needed)
 ```
+
+Create a bucket only if you add a new feature that needs one.
 
 ### 1.5 Enable Realtime
 **Option A: Dashboard (easiest)**
@@ -87,8 +88,11 @@ ALTER PUBLICATION supabase_realtime ADD TABLE rooms, matches, room_participants;
 supabase functions deploy validate-score --no-verify-jwt
 supabase functions deploy matchmaking --no-verify-jwt
 supabase functions deploy update-leaderboards --no-verify-jwt
+supabase functions deploy catalog-manifest --no-verify-jwt
 
-# Verify in Dashboard → Edge Functions → list shows 3 functions
+# Verify in Dashboard → Edge Functions → list shows 4 functions
+# Read supabase/SETUP.md first: ranked scoring and matchmaking still have
+# documented production-readiness blockers.
 ```
 
 ### 1.7 Set Up pg_cron for Leaderboard Refresh
@@ -122,7 +126,7 @@ From **Dashboard → Project Settings → API**:
 
 ### 2.1 Push Code to GitHub (if not already)
 ```bash
-cd "C:\Users\Renan Lumbao\Desktop\MiniOke"
+cd "D:\MiniOke"
 
 git remote add origin https://github.com/YOUR_USERNAME/MiniOke.git
 git push -u origin master
@@ -167,7 +171,7 @@ In **GitHub Repo → Settings → Environments**, create 3 environments:
 
 ### 3.1 Generate Upload Keystore (One-Time)
 ```bash
-cd "C:\Users\Renan Lumbao\Desktop\MiniOke"
+cd "D:\MiniOke"
 
 # Create keystore directory
 mkdir -p android/keystore
@@ -189,7 +193,7 @@ keytool -list -v -keystore android/keystore/minioke-upload.keystore -alias minio
 
 ### 3.2 Create `key.properties` (Local Only — Gitignored)
 ```bash
-cd "C:\Users\Renan Lumbao\Desktop\MiniOke"
+cd "D:\MiniOke"
 
 cp android/key.properties.example android/key.properties
 
@@ -210,7 +214,7 @@ $bytes = [System.IO.File]::ReadAllBytes("android\keystore\minioke-upload.keystor
 
 ### 3.4 Local Release Build Test
 ```bash
-cd "C:\Users\Renan Lumbao\Desktop\MiniOke"
+cd "D:\MiniOke"
 
 flutter build appbundle --release \
   --dart-define="SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co" \
@@ -290,7 +294,7 @@ In Xcode:
 
 ### 5.2 Verify Web Build Works Locally
 ```bash
-cd "C:\Users\Renan Lumbao\Desktop\MiniOke"
+cd "D:\MiniOke"
 
 flutter build web --release \
   --dart-define="SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co" \
@@ -314,7 +318,7 @@ https://YOUR_USERNAME.github.io/MiniOke/
 
 ### 6.1 Trigger Full Pipeline
 ```bash
-cd "C:\Users\Renan Lumbao\Desktop\MiniOke"
+cd "D:\MiniOke"
 
 # Make a small change to trigger
 echo "# Deploy trigger" >> README.md
