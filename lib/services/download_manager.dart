@@ -209,54 +209,57 @@ class DownloadManager {
         mode: append ? FileMode.append : FileMode.write,
       );
       var lastPersist = DateTime.now();
-      await for (final chunk in response.stream) {
-        if (_paused.contains(job.id) || _cancelled.contains(job.id)) {
-          await sink.flush();
-          await sink.close();
-          final cancelled = _cancelled.contains(job.id);
-          await repository.updateDownload(
-            job.id,
-            state: cancelled ? 'failed' : 'paused',
-            bytesDone: received,
-            bytesTotal: total,
-            error: cancelled ? 'cancelled' : null,
-          );
-          _emit(
-            DownloadEvent(
-              jobId: job.id,
-              songId: job.songId,
-              assetId: job.assetId,
+      try {
+        await for (final chunk in response.stream) {
+          if (_paused.contains(job.id) || _cancelled.contains(job.id)) {
+            await sink.flush();
+            final cancelled = _cancelled.contains(job.id);
+            await repository.updateDownload(
+              job.id,
               state: cancelled ? 'failed' : 'paused',
-              received: received,
-              total: total,
-            ),
-          );
-          return;
-        }
-        sink.add(chunk);
-        received += chunk.length;
-        if (DateTime.now().difference(lastPersist).inMilliseconds > 500) {
-          lastPersist = DateTime.now();
-          await repository.updateDownload(
-            job.id,
-            state: 'running',
-            bytesDone: received,
-            bytesTotal: total,
-          );
-          _emit(
-            DownloadEvent(
-              jobId: job.id,
-              songId: job.songId,
-              assetId: job.assetId,
+              bytesDone: received,
+              bytesTotal: total,
+              error: cancelled ? 'cancelled' : null,
+            );
+            _emit(
+              DownloadEvent(
+                jobId: job.id,
+                songId: job.songId,
+                assetId: job.assetId,
+                state: cancelled ? 'failed' : 'paused',
+                received: received,
+                total: total,
+              ),
+            );
+            return;
+          }
+          sink.add(chunk);
+          received += chunk.length;
+          if (DateTime.now().difference(lastPersist).inMilliseconds > 500) {
+            lastPersist = DateTime.now();
+            await repository.updateDownload(
+              job.id,
               state: 'running',
-              received: received,
-              total: total,
-            ),
-          );
+              bytesDone: received,
+              bytesTotal: total,
+            );
+            _emit(
+              DownloadEvent(
+                jobId: job.id,
+                songId: job.songId,
+                assetId: job.assetId,
+                state: 'running',
+                received: received,
+                total: total,
+              ),
+            );
+          }
         }
+        await sink.flush();
+      } finally {
+        // Always release the file handle, including on a mid-stream error.
+        await sink.close();
       }
-      await sink.flush();
-      await sink.close();
 
       final digest = await _sha256(part);
       if (asset.checksumSha256.isNotEmpty && digest != asset.checksumSha256) {
