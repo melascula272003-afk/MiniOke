@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>MiniOke · Stage Light prototype</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3l8.5 7.5V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H9v16H5.5A1.5 1.5 0 0 1 4 18.5zm7-1.5h3v16h-3zm5 1h3.5A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5H16z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-rank" viewBox="0 0 24 24"><path d="M5 20V11m7 9V5m7 15v-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.8 20c.7-3.5 3.6-5.4 7.2-5.4s6.5 1.9 7.2 5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15.2 15.2 4.3 4.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.4-7.5-10A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7.5 3c0 5.6-7.5 10-7.5 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-heart-fill" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.4-7.5-10A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7.5 3c0 5.6-7.5 10-7.5 10z" fill="currentColor"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h9m3 0h4M4 17h4m3 0h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.2 8.2 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z" fill="currentColor"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9.5v4.5m0 3v.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5H5v2a3 3 0 0 0 3 3m8-5h3v2a3 3 0 0 1-3 3M12 13v4m-3 3h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <main id="main" tabindex="-1">
+
+    <!-- ============================= DISCOVER ============================= -->
+    <section class="screen is-active" id="screen-discover" aria-labelledby="discover-title">
+      <div class="page">
+        <header class="topbar">
+          <a class="brand" href="#discover" data-goto="discover">Mini<span>Oke</span></a>
+          <div class="topbar__actions">
+            <button class="icon-btn" id="themeToggle" aria-pressed="false" aria-label="Switch to light mode">
+              <svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg>
+            </button>
+            <button class="avatar" data-goto="profile" aria-label="Open profile">MS</button>
+          </div>
+        </header>
+
+        <p class="eyebrow">Good evening, singer</p>
+        <h1 class="display" id="discover-title" tabindex="-1">Find your <em>next</em> high note.</h1>
+        <p class="lede">Practice free, then take the stage in a 1v1.</p>
+
+        <div class="banner banner--offline" role="status">
+          <svg class="icon" aria-hidden="true"><use href="#i-warn"></use></svg>
+          <div>
+            <strong>Offline mode</strong>
+            <span>Sing solo, track scores and save favorites. Multiplayer needs a connection.</span>
+          </div>
+        </div>
+
+        <div class="mode-grid">
+          <a class="mode-card mode-card--green" href="#library" data-goto="library">
+            <span class="mode-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg></span>
+            <span class="mode-card__title">Casual rooms</span>
+            <span class="mode-card__sub">Practice and party</span>
+          </a>
+          <a class="mode-card mode-card--gold" href="#library" data-goto="library">
+            <span class="mode-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-trophy"></use></svg></span>
+            <span class="mode-card__title">Competitive</span>
+            <span class="mode-card__sub">Ranked 1v1 MMR</span>
+          </a>
+        </div>
+        <a class="mode-card mode-card--wide mode-card--violet" href="#sing" data-goto="sing">
+          <span class="mode-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-tune"></use></svg></span>
+          <span class="mode-card__title">Vocal warm-up</span>
+          <span class="mode-card__sub">2-minute C-major drill</span>
+          <span class="mode-card__chev" aria-hidden="true">›</span>
+        </a>
+
+        <label class="field field--search">
+          <span class="visually-hidden">Search songs</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+          <input type="search" placeholder="Search songs, artists, or a YouTube link">
+        </label>
+
+        <div class="chips" role="group" aria-label="Filter by genre">
+          <button class="chip chip--selected" aria-pressed="true">All</button>
+          <button class="chip" aria-pressed="false">Favorites</button>
+          <button class="chip" aria-pressed="false">OPM</button>
+          <button class="chip" aria-pressed="false">Pop</button>
+          <button class="chip" aria-pressed="false">R&amp;B</button>
+          <button class="chip" aria-pressed="false">Indie</button>
+          <button class="chip" aria-pressed="false" disabled>Rock (soon)</button>
+        </div>
+
+        <article class="feature-card">
+          <div class="feature-card__body">
+            <span class="badge badge--gold">Featured</span>
+            <h2>Bituin</h2>
+            <p>Clara Sol · OPM ballad</p>
+            <a class="btn btn--primary" href="#sing" data-goto="sing">
+              <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+              Sing now
+            </a>
+          </div>
+          <div class="feature-card__art" aria-hidden="true"><span>★</span></div>
+        </article>
+
+        <div class="section-head">
+          <h2>All songs</h2>
+          <span class="muted">16 tracks</span>
+        </div>
+
+        <ul class="song-list">
+          <li class="song-card">
+            <a class="song-card__main" href="#sing" data-goto="sing">
+              <span class="song-card__cover" style="--cover:#7657d5">♪</span>
+              <span class="song-card__meta"><strong>Bituin</strong><span>Clara Sol</span></span>
+              <span class="badge badge--easy">Easy</span>
+            </a>
+            <button class="icon-btn heart" aria-pressed="false" aria-label="Favorite Bituin">
+              <svg class="icon" aria-hidden="true"><use href="#i-heart"></use></svg>
+            </button>
+          </li>
+          <li class="song-card">
+            <a class="song-card__main" href="#sing" data-goto="sing">
+              <span class="song-card__cover" style="--cover:#2f8f6a">♪</span>
+              <span class="song-card__meta"><strong>Paper Skies</strong><span>June Harbor</span></span>
+              <span class="badge badge--normal">Normal</span>
+            </a>
+            <button class="icon-btn heart" aria-pressed="true" aria-label="Favorite Paper Skies">
+              <svg class="icon" aria-hidden="true"><use href="#i-heart-fill"></use></svg>
+            </button>
+          </li>
+          <li class="song-card">
+            <a class="song-card__main" href="#sing" data-goto="sing">
+              <span class="song-card__cover" style="--cover:#b4552d">♪</span>
+              <span class="song-card__meta"><strong>Dahan-Dahan</strong><span>Clara Sol</span></span>
+              <span class="badge badge--hard">Hard</span>
+            </a>
+            <button class="icon-btn heart" aria-pressed="false" aria-label="Favorite Dahan-Dahan">
+              <svg class="icon" aria-hidden="true"><use href="#i-heart"></use></svg>
+            </button>
+          </li>
+          <li class="song-card">
+            <a class="song-card__main" href="#sing" data-goto="sing">
+              <span class="song-card__cover" style="--cover:#3d5fbf">♪</span>
+              <span class="song-card__meta"><strong>Midnight Radio</strong><span>June Harbor</span></span>
+              <span class="badge badge--normal">Normal</span>
+            </a>
+            <button class="icon-btn heart" aria-pressed="false" aria-label="Favorite Midnight Radio">
+              <svg class="icon" aria-hidden="true"><use href="#i-heart"></use></svg>
+            </button>
+          </li>
+          <li class="song-card">
+            <a class="song-card__main" href="#sing" data-goto="sing">
+              <span class="song-card__cover" style="--cover:#8a4d9e">♪</span>
+              <span class="song-card__meta"><strong>Golden Hourglass</strong><span>Clara Sol</span></span>
+              <span class="badge badge--expert">Expert</span>
+            </a>
+            <button class="icon-btn heart" aria-pressed="false" aria-label="Favorite Golden Hourglass">
+              <svg class="icon" aria-hidden="true"><use href="#i-heart"></use></svg>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============================= LIBRARY ============================= -->
+    <section class="screen" id="screen-library" aria-labelledby="library-title" hidden>
+      <div class="page">
+        <header class="topbar">
+          <a class="brand" href="#discover" data-goto="discover">Mini<span>Oke</span></a>
+          <button class="icon-btn" data-theme-toggle aria-label="Switch theme">
+            <svg class="icon" aria-hidden="true"><use href="#i-moon"></use></svg>
+          </button>
+        </header>
+        <p class="eyebrow">Your space</p>
+        <h1 class="display" id="library-title" tabindex="-1">Library</h1>
+        <p class="lede">Downloads, playlists and songs you brought yourself.</p>
+
+        <div class="section-head"><h2>Downloads</h2><span class="muted">1 of 2</span></div>
+        <ul class="stack-list">
+          <li class="list-card">
+            <span class="list-card__icon list-card__icon--done"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span>
+            <span class="list-card__meta"><strong>Bituin</strong><span>Instrumental · 4.2 MB</span></span>
+            <span class="badge badge--easy">Ready</span>
+          </li>
+          <li class="list-card">
+            <span class="list-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg></span>
+            <span class="list-card__meta">
+              <strong>Paper Skies</strong>
+              <span class="progress progress--inline" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="46"><span class="progress__fill" style="width:46%"></span></span>
+            </span>
+            <button class="icon-btn" data-toast="Download paused" aria-label="Pause download">
+              <svg class="icon" aria-hidden="true"><use href="#i-pause"></use></svg>
+            </button>
+          </li>
+        </ul>
+
+        <div class="section-head"><h2>Playlists</h2><button class="text-btn" data-toast="New playlist">New</button></div>
+        <ul class="stack-list">
+          <li class="list-card">
+            <span class="list-card__icon list-card__icon--violet">♪</span>
+            <span class="list-card__meta"><strong>Warm-up set</strong><span>6 songs · 22 min</span></span>
+            <button class="icon-btn" data-toast="Playing Warm-up set" aria-label="Play Warm-up set">
+              <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+            </button>
+          </li>
+          <li class="list-card">
+            <span class="list-card__icon list-card__icon--gold">♪</span>
+            <span class="list-card__meta"><strong>OPM ballads</strong><span>12 songs · 48 min</span></span>
+            <button class="icon-btn" data-toast="Playing OPM ballads" aria-label="Play OPM ballads">
+              <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+            </button>
+          </li>
+        </ul>
+
+        <div class="section-head"><h2>My songs</h2><button class="text-btn" data-toast="Add a song">Add</button></div>
+        <div class="empty">
+          <span class="empty__icon"><svg class="icon" aria-hidden="true"><use href="#i-library"></use></svg></span>
+          <h3>No custom songs yet</h3>
+          <p>Add a licensed audio file and its lyrics to practice your own tracks.</p>
+          <button class="btn btn--secondary" data-toast="Import dialog would open">Import a song</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= SING ============================= -->
+    <section class="screen screen--stage" id="screen-sing" aria-labelledby="sing-title" hidden>
+      <div class="stage">
+        <header class="stage__top">
+          <button class="icon-btn icon-btn--ghost" id="exitSing" aria-label="Exit singing">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+          </button>
+          <div class="stage__meta">
+            <h1 id="sing-title" tabindex="-1">Bituin</h1>
+            <p>Clara Sol · Solo practice</p>
+          </div>
+          <span class="stage__time" id="songTime">0:42 / 3:04</span>
+        </header>
+
+        <div class="stage__body">
+          <div class="progress" role="progressbar" aria-label="Song progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="23" id="songProgress">
+            <div class="progress__fill" id="progressFill" style="width:23%"></div>
+          </div>
+
+          <div class="pitch-card">
+            <div class="pitch-card__head">
+              <span class="eyebrow">Pitch</span>
+              <span class="pill" id="targetNote">Target C4</span>
+            </div>
+            <div class="pitch-meter" id="pitchMeter" role="img" aria-label="Pitch meter: in tune">
+              <span class="pitch-meter__zone"></span>
+              <span class="pitch-meter__needle" id="pitchNeedle"></span>
+            </div>
+            <div class="pitch-meter__labels"><span>flat</span><span>in tune</span><span>sharp</span></div>
+            <p class="pitch-card__readout" id="pitchReadout">+12 cents · A4</p>
+          </div>
+
+          <div class="lyrics">
+            <p class="lyrics__line lyrics__line--past">Sa ilalim ng buwan</p>
+            <p class="lyrics__line lyrics__line--active">Narito ako, umiibig sa 'yo</p>
+            <p class="lyrics__line">Sa bawat awit ng puso</p>
+          </div>
+        </div>
+
+        <footer class="stage__controls">
+          <div class="key-control">
+            <button class="icon-btn" id="keyDown" aria-label="Lower key by one semitone">−</button>
+            <span class="key-control__label" id="keyLabel">Key: Original</span>
+            <button class="icon-btn" id="keyUp" aria-label="Raise key by one semitone">+</button>
+            <button class="icon-btn" id="openSettings" aria-label="Lyrics and playback settings">
+              <svg class="icon" aria-hidden="true"><use href="#i-tune"></use></svg>
+            </button>
+          </div>
+          <div class="stage__actions">
+            <button class="mic-btn" id="micBtn" aria-pressed="true" aria-label="Microphone active">
+              <svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg>
+            </button>
+            <button class="btn btn--primary btn--lg" data-goto="results">Finish &amp; score</button>
+          </div>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ============================= RESULTS ============================= -->
+    <section class="screen" id="screen-results" aria-labelledby="results-title" hidden>
+      <div class="page page--narrow">
+        <header class="topbar">
+          <button class="icon-btn" data-goto="discover" aria-label="Back to home">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+          </button>
+          <span class="eyebrow">Session complete</span>
+          <span></span>
+        </header>
+
+        <div class="result-hero">
+          <span class="result-hero__icon"><svg class="icon" aria-hidden="true"><use href="#i-trophy"></use></svg></span>
+          <h1 id="results-title" tabindex="-1">Performance complete</h1>
+          <p>Bituin · Clara Sol</p>
+        </div>
+
+        <div class="score-card">
+          <span class="eyebrow">Your score</span>
+          <div class="score-card__value">87</div>
+          <span class="grade">Grade B</span>
+        </div>
+
+        <div class="breakdown" aria-label="Score breakdown">
+          <div class="breakdown__row"><span>Pitch</span><span class="progress" role="progressbar" aria-label="Pitch accuracy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="82"><span class="progress__fill progress__fill--green" style="width:82%"></span></span><b>82</b></div>
+          <div class="breakdown__row"><span>Timing</span><span class="progress" role="progressbar" aria-label="Timing accuracy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="90"><span class="progress__fill progress__fill--blue" style="width:90%"></span></span><b>90</b></div>
+          <div class="breakdown__row"><span>Stability</span><span class="progress" role="progressbar" aria-label="Stability" aria-valuemin="0" aria-valuemax="100" aria-valuenow="76"><span class="progress__fill progress__fill--gold" style="width:76%"></span></span><b>76</b></div>
+          <div class="breakdown__row"><span>Vibrato</span><span class="progress" role="progressbar" aria-label="Vibrato" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64"><span class="progress__fill progress__fill--violet" style="width:64%"></span></span><b>64</b></div>
+        </div>
+
+        <div class="banner banner--warn">
+          <svg class="icon" aria-hidden="true"><use href="#i-warn"></use></svg>
+          <div>
+            <strong>Not submitted to ranked</strong>
+            <span>Your score is saved on this device. Retry when you are online.</span>
+          </div>
+          <button class="text-btn" data-toast="Retrying ranked submission">Retry</button>
+        </div>
+
+        <div class="stack">
+          <button class="btn btn--primary btn--lg" data-goto="sing">Sing again</button>
+          <button class="btn btn--secondary btn--lg" data-goto="discover">Back home</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= RANK ============================= -->
+    <section class="screen" id="screen-rank" aria-labelledby="rank-title" hidden>
+      <div class="page">
+        <header class="topbar">
+          <a class="brand" href="#discover" data-goto="discover">Mini<span>Oke</span></a>
+          <button class="icon-btn" data-theme-toggle aria-label="Switch theme">
+            <svg class="icon" aria-hidden="true"><use href="#i-moon"></use></svg>
+          </button>
+        </header>
+        <p class="eyebrow">Season 4</p>
+        <h1 class="display" id="rank-title" tabindex="-1">Rank</h1>
+
+        <div class="rank-card">
+          <div class="rank-card__badge">M</div>
+          <div class="rank-card__meta">
+            <strong>Melody III</strong>
+            <span>1,842 MMR · 158 to Crescendo</span>
+          </div>
+          <span class="badge badge--violet">Top 12%</span>
+          <div class="progress progress--rank" role="progressbar" aria-label="Progress to Crescendo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="72"><span class="progress__fill" style="width:72%"></span></div>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Leaderboard scope">
+          <button class="segmented__item is-selected" aria-pressed="true" data-scope="global">Global</button>
+          <button class="segmented__item" aria-pressed="false" data-scope="region">Region</button>
+          <button class="segmented__item" aria-pressed="false" data-scope="friends">Friends</button>
+        </div>
+
+        <ol class="leaderboard" id="leaderboard">
+          <li><span class="leaderboard__pos">1</span><span class="avatar avatar--sm">JR</span><span class="leaderboard__name">Jing R.</span><span class="leaderboard__mmr">2,410</span></li>
+          <li><span class="leaderboard__pos">2</span><span class="avatar avatar--sm">MS</span><span class="leaderboard__name">Mela S.</span><span class="leaderboard__mmr">2,355</span></li>
+          <li><span class="leaderboard__pos">3</span><span class="avatar avatar--sm">AC</span><span class="leaderboard__name">Ana C.</span><span class="leaderboard__mmr">2,301</span></li>
+          <li><span class="leaderboard__pos">4</span><span class="avatar avatar--sm">KP</span><span class="leaderboard__name">Kiko P.</span><span class="leaderboard__mmr">2,244</span></li>
+          <li class="is-you"><span class="leaderboard__pos">5</span><span class="avatar avatar--sm">YO</span><span class="leaderboard__name">You</span><span class="leaderboard__mmr">1,842</span></li>
+        </ol>
+
+        <div class="empty" id="friendsEmpty" hidden>
+          <span class="empty__icon"><svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg></span>
+          <h3>No friends ranked yet</h3>
+          <p>Invite someone from a room and their rank will appear here.</p>
+          <button class="btn btn--secondary" data-toast="Invite link copied">Copy invite link</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= PROFILE ============================= -->
+    <section class="screen" id="screen-profile" aria-labelledby="profile-title" hidden>
+      <div class="page">
+        <header class="topbar">
+          <a class="brand" href="#discover" data-goto="discover">Mini<span>Oke</span></a>
+          <button class="icon-btn" data-theme-toggle aria-label="Switch theme">
+            <svg class="icon" aria-hidden="true"><use href="#i-moon"></use></svg>
+          </button>
+        </header>
+        <p class="eyebrow">Your voice, your profile</p>
+        <h1 class="display" id="profile-title" tabindex="-1">Profile</h1>
+
+        <div class="profile-card">
+          <span class="avatar avatar--lg">MS</span>
+          <div>
+            <strong>Local Singer</strong>
+            <span class="muted">Offline · data stays on this device</span>
+          </div>
+          <button class="btn btn--secondary btn--sm" data-toast="Sign-in screen would open">Sign in</button>
+        </div>
+
+        <dl class="stats">
+          <div><dt>Sessions</dt><dd>24</dd></div>
+          <div><dt>Avg score</dt><dd>81</dd></div>
+          <div><dt>Favorites</dt><dd>7</dd></div>
+        </dl>
+
+        <div class="settings-group">
+          <h2>Appearance</h2>
+          <div class="setting">
+            <span>Theme</span>
+            <div class="segmented segmented--compact" role="group" aria-label="Theme">
+              <button class="segmented__item is-selected" data-theme-set="dark" aria-pressed="true">Dark</button>
+              <button class="segmented__item" data-theme-set="light" aria-pressed="false">Light</button>
+            </div>
+          </div>
+          <div class="setting">
+            <label for="reduceMotion">Reduce motion</label>
+            <input type="checkbox" id="reduceMotion" role="switch" class="switch">
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h2>Library</h2>
+          <a class="setting setting--link" href="#library" data-goto="library"><span>Downloads, playlists and my songs</span><span aria-hidden="true">›</span></a>
+          <a class="setting setting--link" href="#system" data-goto="system"><span>Component states</span><span aria-hidden="true">›</span></a>
+        </div>
+
+        <div class="settings-group">
+          <h2>About</h2>
+          <div class="setting"><span>Version</span><span class="muted">2.0.0 (prototype)</span></div>
+          <button class="setting setting--link" data-toast="Licenses page would open"><span>Licenses and credits</span><span aria-hidden="true">›</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= SYSTEM / STATES ============================= -->
+    <section class="screen" id="screen-system" aria-labelledby="system-title" hidden>
+      <div class="page">
+        <header class="topbar">
+          <button class="icon-btn" data-goto="profile" aria-label="Back to profile">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+          </button>
+          <span class="eyebrow">Design system</span>
+          <span></span>
+        </header>
+        <h1 class="display" id="system-title" tabindex="-1">Component states</h1>
+        <p class="lede">Every state used by the prototype, in one place.</p>
+
+        <h2 class="h3">Buttons</h2>
+        <div class="row row--wrap">
+          <button class="btn btn--primary">Primary</button>
+          <button class="btn btn--secondary">Secondary</button>
+          <button class="btn btn--ghost">Ghost</button>
+          <button class="btn btn--danger">Danger</button>
+          <button class="btn btn--primary" disabled>Disabled</button>
+          <button class="btn btn--primary is-loading" aria-busy="true"><span class="spinner" aria-hidden="true"></span>Loading</button>
+        </div>
+        <div class="row row--wrap">
+          <button class="btn btn--primary btn--sm">Small</button>
+          <button class="btn btn--primary">Medium</button>
+          <button class="btn btn--primary btn--lg">Large</button>
+        </div>
+
+        <h2 class="h3">Fields</h2>
+        <label class="field"><span class="field__label">Default</span><input placeholder="Email address"></label>
+        <label class="field field--error"><span class="field__label">Error</span><input value="not-an-email" aria-invalid="true" aria-describedby="emailError"><span class="field__hint" id="emailError">Enter a valid email address.</span></label>
+        <label class="field"><span class="field__label">Read-only</span><input value="Read only value" readonly></label>
+        <label class="field field--disabled"><span class="field__label">Disabled</span><input value="Disabled" disabled></label>
+
+        <h2 class="h3">Chips and badges</h2>
+        <div class="chips">
+          <button class="chip chip--selected" aria-pressed="true">Selected</button>
+          <button class="chip" aria-pressed="false">Default</button>
+          <button class="chip" aria-pressed="false" disabled>Disabled</button>
+        </div>
+        <div class="row row--wrap">
+          <span class="badge badge--easy">Easy</span>
+          <span class="badge badge--normal">Normal</span>
+          <span class="badge badge--hard">Hard</span>
+          <span class="badge badge--expert">Expert</span>
+          <span class="badge badge--gold">Featured</span>
+          <span class="badge badge--violet">Top 12%</span>
+        </div>
+
+        <h2 class="h3">Loading, empty and error</h2>
+        <div class="skeleton-stack" aria-hidden="true">
+          <span class="skeleton skeleton--title"></span>
+          <span class="skeleton skeleton--line"></span>
+          <span class="skeleton skeleton--card"></span>
+        </div>
+        <div class="empty">
+          <span class="empty__icon"><svg class="icon" aria-hidden="true"><use href="#i-heart"></use></svg></span>
+          <h3>No favorites yet</h3>
+          <p>Tap the heart on any song to save it here.</p>
+          <button class="btn btn--secondary" data-goto="discover">Browse songs</button>
+        </div>
+        <div class="error-state" role="alert">
+          <svg class="icon" aria-hidden="true"><use href="#i-warn"></use></svg>
+          <div><strong>Could not load the leaderboard</strong><span>Check your connection and try again.</span></div>
+          <button class="text-btn" data-toast="Retrying">Retry</button>
+        </div>
+
+        <h2 class="h3">Overlays</h2>
+        <div class="row row--wrap">
+          <button class="btn btn--secondary" id="openDialog">Open dialog</button>
+          <button class="btn btn--secondary" data-toast="This is a toast">Show toast</button>
+          <button class="btn btn--secondary" id="openSheet">Open bottom sheet</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Primary">
+    <button class="tab is-active" data-target="discover" aria-current="page">
+      <svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg><span>Discover</span>
+    </button>
+    <button class="tab" data-target="library">
+      <svg class="icon" aria-hidden="true"><use href="#i-library"></use></svg><span>Library</span>
+    </button>
+    <button class="tab" data-target="rank">
+      <svg class="icon" aria-hidden="true"><use href="#i-rank"></use></svg><span>Rank</span>
+    </button>
+    <button class="tab" data-target="profile">
+      <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg><span>Profile</span>
+    </button>
+  </nav>
+</div>
+
+<!-- Bottom sheet -->
+<div class="scrim" id="sheetScrim" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet__handle" aria-hidden="true"></div>
+  <header class="sheet__head">
+    <h2 id="sheetTitle">Lyrics &amp; playback</h2>
+    <button class="text-btn" id="sheetReset">Reset</button>
+  </header>
+  <label class="slider-field">
+    <span><span>Lyric offset</span><output id="offsetOut">0 ms</output></span>
+    <input type="range" id="offsetRange" min="-1000" max="1000" step="50" value="0">
+  </label>
+  <label class="slider-field">
+    <span><span>Lyric size</span><output id="sizeOut">20</output></span>
+    <input type="range" id="sizeRange" min="14" max="32" step="1" value="20">
+  </label>
+  <label class="slider-field">
+    <span><span>Tempo</span><output id="tempoOut">1.00x</output></span>
+    <input type="range" id="tempoRange" min="0.7" max="1.3" step="0.05" value="1">
+  </label>
+  <p class="hint">Key shift moves the pitch guide. Tempo applies to the backing track where the platform supports it.</p>
+  <button class="btn btn--primary" id="closeSheet">Done</button>
+</section>
+
+<!-- Exit dialog -->
+<div class="scrim" id="dialogScrim" hidden></div>
+<div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogBody" hidden>
+  <h2 id="dialogTitle">Leave the song?</h2>
+  <p id="dialogBody">Your progress in this session will not be scored.</p>
+  <div class="dialog__actions">
+    <button class="btn btn--ghost" id="dialogCancel">Keep singing</button>
+    <button class="btn btn--danger" id="dialogConfirm">Exit</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
