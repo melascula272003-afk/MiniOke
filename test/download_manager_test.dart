@@ -50,6 +50,15 @@ void main() {
             'checksum_sha256': checksum,
             'size_bytes': content.length,
           },
+          {
+            'id': 'aa2',
+            'song_id': 's1',
+            'kind': 'guide_vocal',
+            'storage_path': 's1/guide.m4a',
+            'url': 'https://example.com/s1/guide.m4a',
+            'checksum_sha256': checksum,
+            'size_bytes': content.length,
+          },
         ],
       }),
     );
@@ -142,6 +151,20 @@ void main() {
     final id = await dl.enqueue(songId: 's1', assetId: 'aa1');
     expect(await dl.processQueue(wifiOnly: true), 0);
     expect((await repo.downloadJob(id))!.state, 'queued');
+    await dl.dispose();
+  });
+
+  test('a paused job does not block the rest of the queue', () async {
+    final client = MockClient((_) async => http.Response.bytes(content, 200));
+    final dl = manager(client);
+    final first = await dl.enqueue(songId: 's1', assetId: 'aa1');
+    await dl.pause(first);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    final second = await dl.enqueue(songId: 's1', assetId: 'aa2');
+
+    expect(await dl.processQueue(), 1);
+    expect((await repo.downloadJob(first))!.state, 'paused');
+    expect((await repo.downloadJob(second))!.state, 'completed');
     await dl.dispose();
   });
 

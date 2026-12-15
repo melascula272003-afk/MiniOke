@@ -475,7 +475,7 @@ class CatalogRepository {
     return (_db.select(_db.downloadJobs)
           ..where(
             (t) =>
-                t.state.isIn(['queued', 'running', 'paused']) |
+                t.state.isIn(['queued', 'running']) |
                 (t.state.equals('failed') &
                     t.nextRetryAt.isNotNull() &
                     t.nextRetryAt.isSmallerOrEqualValue(current)),
