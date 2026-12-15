@@ -496,9 +496,6 @@ class AppTheme {
 
       // === Visual Density ===
       visualDensity: VisualDensity.adaptivePlatformDensity,
-
-      // === Platform Overrides ===
-      platform: TargetPlatform.android,
     );
   }
 
