@@ -44,7 +44,7 @@ flutter run -d chrome --web-port=5353 \
 
 ## Free Deployment (\$0)
 - **Web & Android CI/CD:** Pushing to `main` automatically runs `flutter analyze`, `flutter test`, builds release Android APKs/AAB, and deploys Web to GitHub Pages via [.github/workflows/ci.yml](.github/workflows/ci.yml).
-- **Backend Migrations & Edge Functions:** Push all migrations in `supabase/migrations/` with `supabase db push --remote` and deploy `validate-score`, `matchmaking`, and `update-leaderboards` via Supabase CLI.
+- **Backend Migrations & Edge Functions:** Push all migrations in `supabase/migrations/` with `supabase db push --remote` and deploy `validate-score`, `matchmaking`, `update-leaderboards` and `catalog-manifest` via Supabase CLI (read `supabase/SETUP.md` for known blockers).
 - **Free Maintenance Cron:** [.github/workflows/maintenance_cron.yml](.github/workflows/maintenance_cron.yml) refreshes leaderboards, cleans up abandoned matches, and applies rank decay every 6 hours on GitHub Actions Free Tier.
 
 ## Privacy & Legal
