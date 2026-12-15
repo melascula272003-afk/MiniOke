@@ -20,7 +20,7 @@ param(
     [int]$ValidityDays = 10000
 )
 
-$projectRoot = "C:\Users\Renan Lumbao\Desktop\MiniOke"
+$projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $keystoreDir = Join-Path $projectRoot "android\keystore"
 $keystorePath = Join-Path $keystoreDir "minioke-upload.keystore"
 $keyPropsPath = Join-Path $projectRoot "android\key.properties"
@@ -50,9 +50,9 @@ if (-not (Test-Path $keystorePath)) {
 
 Write-Host "`nKeystore created successfully!" -ForegroundColor Green
 
-# Verify
+# Verify (keytool prompts for the password; never pass it on the command line)
 Write-Host "`nVerifying keystore..."
-keytool -list -v -keystore $keystorePath -alias $Alias -storepass $KeystorePassword
+keytool -list -v -keystore $keystorePath -alias $Alias
 
 # Create key.properties
 $keyPropsContent = @"
@@ -73,12 +73,11 @@ $base64 | Set-Clipboard
 Write-Host "`n============================================" -ForegroundColor Cyan
 Write-Host "KEYSTORE BASE64 COPIED TO CLIPBOARD" -ForegroundColor Cyan
 Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "Run this to add to GitHub Secrets:"
-Write-Host "  gh secret set PLAY_STORE_KEYSTORE_BASE64 --body \"`$base64\"" -ForegroundColor Yellow
-Write-Host ""
-Write-Host "Also add these secrets:"
-Write-Host "  gh secret set PLAY_STORE_KEYSTORE_PASSWORD --body \"$KeystorePassword\""
-Write-Host "  gh secret set PLAY_STORE_KEY_PASSWORD --body \"$KeyPassword\""
+Write-Host "The clipboard now contains the keystore. Clear it after adding the secret."
+Write-Host "Add the secrets from a password manager (never paste them into shell history):"
+Write-Host "  gh secret set PLAY_STORE_KEYSTORE_BASE64" -ForegroundColor Yellow
+Write-Host "  gh secret set PLAY_STORE_KEYSTORE_PASSWORD"
+Write-Host "  gh secret set PLAY_STORE_KEY_PASSWORD"
 Write-Host "  gh secret set PLAY_STORE_KEY_ALIAS --body \"$Alias\""
 Write-Host "============================================" -ForegroundColor Cyan
 
